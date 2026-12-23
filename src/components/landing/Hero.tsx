@@ -70,13 +70,14 @@ export function Hero() {
             <a key={h} href={h} className="rounded-full px-3.5 py-2 transition-colors hover:bg-bone hover:text-ink sm:px-5">{t}</a>
           ))}
         </nav>
-        <a href={REPO} className="hidden rounded-full border border-ink px-5 py-2.5 text-[14px] font-medium transition-colors hover:bg-ink hover:text-bone sm:block">GitHub</a>
+        <a href={REPO} className="hidden rounded-full bg-ink px-5 py-3 text-[14px] font-medium text-bone transition-colors hover:bg-bone hover:text-ink sm:block">GitHub</a>
         <span className="w-6 sm:hidden" />
       </header>
 
       <div className="absolute left-4 top-[15%] z-10 max-w-[17rem] sm:left-6 sm:top-[17%] sm:max-w-xs">
-        <p className="text-[clamp(1.15rem,1.9vw,1.6rem)] font-medium leading-[1.12] tracking-[-0.02em]">
-          Make the hand sign. Your webcam casts the technique.
+        {/* A manga caption: ink behind every line keeps it readable over any aura */}
+        <p className="text-[clamp(1.1rem,1.7vw,1.5rem)] font-medium leading-[1.42] tracking-[-0.02em] text-bone">
+          <span className="box-decoration-clone bg-ink px-2 py-1">Make the hand sign. Your webcam casts the technique.</span>
         </p>
         <motion.a {...modeLink('solo')} whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }} transition={SPRING}
           className="mt-5 inline-flex h-14 items-center gap-4 rounded-full bg-ink pl-6 pr-2 font-semibold text-bone">

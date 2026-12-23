@@ -54,17 +54,6 @@ export default function HeroStage({ active, onReady }: { active: number; onReady
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, w, h);
       speedLines(c, w, h, { x: w / 2, y: y + 160 * k }, { count: 74, inner: 560 * k, color: '#0A0A0C', seed: Math.floor(t * (still ? 0 : 7)) + current * 9, alpha: 0.85, width: 0.022 });
-      // Fade the lines out where the intro text sits.
-      c.save();
-      c.globalCompositeOperation = 'destination-out';
-      c.translate(w * (narrow ? 0.3 : 0.11), h * (narrow ? 0.2 : 0.25));
-      c.scale(w * (narrow ? 0.75 : 0.21), h * (narrow ? 0.14 : 0.24));
-      const fade = c.createRadialGradient(0, 0, 0.55, 0, 0, 1);
-      fade.addColorStop(0, '#000');
-      fade.addColorStop(1, 'transparent');
-      c.fillStyle = fade;
-      c.fillRect(-1, -1, 2, 2);
-      c.restore();
       const put = (i: number, x: number, smear: number, power: number) => {
         c.save();
         c.translate(w / 2 + x, y);

@@ -142,7 +142,8 @@ export class VfxEngine implements Stage {
       const x = cs.reduce((n, c) => n + c.x, 0) / cs.length;
       const y = cs.reduce((n, c) => n + c.y, 0) / cs.length;
       a = {
-        x, y, s, wrist: mean(0), index: mean(8), middle: mean(12),
+        // A hand right up at the lens would otherwise fill the whole picture with its effect.
+        x, y, s: Math.min(s, h * 0.15), wrist: mean(0), index: mean(8), middle: mean(12),
         body: { x, top: Math.max(h * 0.08, y - s * 4.4), head: s * 2.6, hasFace: false },
       };
     }

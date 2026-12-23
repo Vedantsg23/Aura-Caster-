@@ -59,6 +59,13 @@ describe('guidance', () => {
     // Two fingers side by side while only the crossed-finger technique is equipped.
     expect(coachSign([hand('peace')], new Set(['void']))).toMatchObject({ powerId: 'void', tip: expect.stringContaining('Cross') });
   });
+  it('tells a thumbs-up to tuck the thumb in', () => {
+    const h = hand('fist');
+    h.pts[3] = { ...h.pts[5], y: h.pts[5].y - 0.09 };
+    h.pts[4] = { ...h.pts[5], y: h.pts[5].y - 0.2 };
+    expect(resolveSign([h], ctx())).toBeNull();
+    expect(coachSign([h], allowed)?.powerId).toBe('blackflash');
+  });
   it('stays quiet when the sign is already right', () => {
     expect(coachSign([hand('fist')], new Set(['blackflash']))).toBeNull();
   });

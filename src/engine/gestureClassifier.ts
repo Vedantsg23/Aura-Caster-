@@ -163,7 +163,8 @@ export function coachSign(hands: Hand[], allowed: ReadonlySet<string>): { powerI
       const powerId = POSE_SIGNS[pose].find((id) => allowed.has(id));
       if (!powerId) continue;
       const list = checks[pose];
-      const near = list.reduce((n, [v]) => n + v, 0) / list.length;
+      // The first check is the overall finger shape, so it counts double.
+      const near = (list.reduce((n, [v]) => n + v, 0) + list[0][0]) / (list.length + 1);
       const [weakest, tip] = [...list].sort((x, y) => x[0] - y[0])[0];
       if (near > 0.6 && weakest < MIN_CONF && (!best || near > best.near)) best = { powerId, tip, near };
     }
