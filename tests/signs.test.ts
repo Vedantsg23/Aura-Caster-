@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { POWERS } from '../src/data/presets';
 import { DEMO_MOVES, moveDemoHand, newDemoHand, toHand, type PoseName } from '../src/engine/demoHands';
-import { features, KnnClassifier, measure, resolveSign, scorePoses } from '../src/engine/gestureClassifier';
+import { coachSign, features, KnnClassifier, measure, resolveSign, scorePoses } from '../src/engine/gestureClassifier';
 import type { Hand } from '../src/engine/types';
 
 const hand = (pose: PoseName, x = 0.9, y = 0.6, rot = 0, mirror = false, id = 0, size = 0.12): Hand => {
@@ -51,5 +51,27 @@ describe('trained signs', () => {
   it('does not swallow different signs', () => {
     expect(resolveSign([hand('fist')], ctx(knn, mine))?.powerId).toBe('blackflash');
     expect(resolveSign([hand('peace')], ctx(knn, mine))?.powerId).toBe('chidori');
+  });
+});
+
+describe('guidance', () => {
+  it('names the closest sign and what to change', () => {
+    // Two fingers side by side while only the crossed-finger technique is equipped.
+    expect(coachSign([hand('peace')], new Set(['void']))).toMatchObject({ powerId: 'void', tip: expect.stringContaining('Cross') });
+  });
+  it('tells a thumbs-up to tuck the thumb in', () => {
+    const h = hand('fist');
+    h.pts[3] = { ...h.pts[5], y: h.pts[5].y - 0.09 };
+    h.pts[4] = { ...h.pts[5], y: h.pts[5].y - 0.2 };
+    expect(resolveSign([h], ctx())).toBeNull();
+    expect(coachSign([h], allowed)?.powerId).toBe('blackflash');
+  });
+  it('stays quiet when the sign is already right', () => {
+    expect(coachSign([hand('fist')], new Set(['blackflash']))).toBeNull();
+  });
+  it('accepts an open palm with the fingers closed together', () => {
+    const h = hand('palm');
+    for (const [f, x] of [[5, -0.14], [9, 0], [13, 0.12], [17, 0.24]] as const) for (let k = 1; k < 4; k++) h.pts[f + k].x = 0.9 + x * 0.12;
+    expect(resolveSign([h], ctx())?.powerId).toBe('rasengan');
   });
 });

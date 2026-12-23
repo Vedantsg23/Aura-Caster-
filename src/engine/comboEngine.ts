@@ -13,9 +13,16 @@ export class ChargeTracker {
   fired = false;
   private started = 0;
   private lastSeen = 0;
+  private lastUpdate = 0;
 
-  /** Returns the power id on the exact frame a hold completes. */
-  update(match: SignMatch | null, now: number, chargeMs: (id: string) => number): string | null {
+  /**
+   * Returns the power id on the exact frame a hold completes.
+   * `steady` is 0 while the fingers are still moving into place, which pauses the charge. That keeps a
+   * hand on its way to one sign from casting another.
+   */
+  update(match: SignMatch | null, now: number, chargeMs: (id: string) => number, steady = 1): string | null {
+    if (!this.fired) this.started += (now - this.lastUpdate) * (1 - steady);
+    this.lastUpdate = now;
     if (match && match.powerId === this.sign) {
       this.lastSeen = now;
       this.match = match;
@@ -31,7 +38,7 @@ export class ChargeTracker {
       this.progress = 0;
       return null;
     }
-    this.progress = Math.min(1, (now - this.started) / chargeMs(this.sign));
+    this.progress = Math.min(1, Math.max(0, now - this.started) / chargeMs(this.sign));
     if (this.progress >= 1 && !this.fired) {
       this.fired = true;
       return this.sign;
