@@ -213,7 +213,7 @@ describe('dojo packs', () => {
 describe('chants', () => {
   it('finds a technique inside a sentence', () => {
     const k = POWERS.find((p) => p.id === 'river')!;
-    expect(matchesChant('ok here goes star river', k.chants)).toBe(true);
+    expect(matchesChant('ok here goes kame hame ha', k.chants)).toBe(true);
     expect(matchesChant('hello there', k.chants)).toBe(false);
   });
 });

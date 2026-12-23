@@ -36,13 +36,14 @@ export type SchoolFilter = 'ALL' | 'VEIL' | 'GALE' | 'FORGE' | 'ULTIMATES';
 export type VfxKind =
   | 'eclipse' | 'bell' | 'inkbreak' | 'stag' | 'lantern'
   | 'cranes' | 'needle' | 'river' | 'spire' | 'kites'
-  | 'koi' | 'hammer' | 'furnace' | 'rivets' | 'guard'
+  | 'koi' | 'hammer' | 'furnace' | 'rivets' | 'guard' | 'pistol'
   // Six plain effects for signs trained in the Dojo.
   | 'orb' | 'lightning' | 'fire' | 'ring' | 'beam' | 'aura'
   // Ultimates.
   | 'nightfall' | 'cyclone' | 'molten' | 'papermoon' | 'ascend' | 'hunt' | 'festival' | 'anvils' | 'migration'
   | 'tide' | 'toll' | 'inktide' | 'moonfall' | 'screens' | 'loom' | 'typhoon' | 'wave' | 'comet' | 'stars'
-  | 'feathers' | 'gears' | 'fortress' | 'serpent' | 'eruption' | 'fireworks' | 'colossus' | 'daynight' | 'antlers' | 'dragon';
+  | 'feathers' | 'gears' | 'fortress' | 'serpent' | 'eruption' | 'fireworks' | 'colossus' | 'daynight' | 'antlers' | 'dragon'
+  | 'gatling' | 'bazooka' | 'redhawk';
 
 /** How an ultimate plays in a fight, beyond its damage. */
 export type ComboStyle = 'BURST' | 'STORM' | 'BEAM' | 'SWIFT' | 'TRAP' | 'DRAIN' | 'BURN' | 'CHILL' | 'GUARD';

@@ -10,12 +10,25 @@ import { TAU, clamp, easeOut, easeOutBack, lerp, rand, rgba, seeded } from './ma
 import type { Face, Hand, Palette, Pt, VfxKind } from './types';
 import { beam, burst, disc, glow, inkText, lick, lightning, ring, speedLines, swoosh, type Ctx, type V2 } from './vfx/draw';
 import type { Anchor, Effect, ImpactKind, Stage } from './vfx/effect';
+import { sphere } from './vfx/anime';
 import { createEffect } from './vfx/effects';
 import { Particles } from './vfx/particles';
 import { crane, crescent, gem, hammer, kite, koi, lantern, needle, petalRing, rivet, splat, stag } from './vfx/shapes';
 
 /** Top of the aura gauge's scale. Strong readings go past it. */
 export const DIAL_MAX = 800;
+
+/** Skin of the drawn hands in demo mode, and the fallback when the camera cannot tell. */
+export const PUPPET_SKIN = '#F1C7A5';
+
+/** The middle one of a few sampled pixels, lifted a little because flat colour looks darker than a photo. */
+export function skinTone(seen: number[][]): string {
+  const lit = seen.filter((q) => q[3] > 200).sort((a, b) => a[0] + a[1] + a[2] - (b[0] + b[1] + b[2]));
+  const mid = lit[lit.length >> 1];
+  // Near black means the lens is covered or the room is dark.
+  if (!mid || Math.max(...mid.slice(0, 3)) < 45) return PUPPET_SKIN;
+  return `#${mid.slice(0, 3).map((v) => Math.min(255, Math.round(v * 1.08 + 10)).toString(16).padStart(2, '0')).join('')}`;
+}
 
 export interface ChargeView {
   /** Hand ids that form the sign. */
@@ -138,7 +151,7 @@ export class VfxEngine implements Stage {
     const h = this.h;
     const p = fallback ?? { x: w / 2, y: h * 0.55 };
     let a: Anchor = {
-      x: p.x, y: p.y, s: h * 0.11, wrist: { x: p.x, y: p.y + h * 0.1 }, index: { x: p.x - h * 0.02, y: p.y - h * 0.1 }, middle: { x: p.x + h * 0.02, y: p.y - h * 0.11 },
+      x: p.x, y: p.y, s: h * 0.11, wrist: { x: p.x, y: p.y + h * 0.1 }, index: { x: p.x - h * 0.02, y: p.y - h * 0.1 }, middle: { x: p.x + h * 0.02, y: p.y - h * 0.11 }, knuckle: { x: p.x, y: p.y }, palms: [p],
       body: { x: p.x, top: h * 0.25, head: h * 0.3, hasFace: false },
     };
     if (hands.length) {
@@ -152,7 +165,7 @@ export class VfxEngine implements Stage {
       const y = cs.reduce((n, c) => n + c.y, 0) / cs.length;
       a = {
         // A hand right up at the lens would otherwise fill the whole picture with its effect.
-        x, y, s: Math.min(s, h * 0.15), wrist: mean(0), index: mean(8), middle: mean(12),
+        x, y, s: Math.min(s, h * 0.15), wrist: mean(0), index: mean(8), middle: mean(12), knuckle: mean(9), palms: cs,
         body: { x, top: Math.max(h * 0.08, y - s * 4.4), head: s * 2.6, hasFace: false },
       };
     }
@@ -162,6 +175,28 @@ export class VfxEngine implements Stage {
       a.body = { x: f.x, top: t.y - this.len(face.height) * 0.12, head: this.len(face.height) * 1.12, hasFace: true };
     }
     return a;
+  }
+
+  /** Reads the colour of the hand from the camera picture, so a drawn arm matches the real one. */
+  skinOf(hands: Hand[]): string {
+    if (!hands.length) return PUPPET_SKIN;
+    const w = 160;
+    const h = Math.max(2, Math.round((w * this.h) / this.w));
+    const small = document.createElement('canvas');
+    small.width = w;
+    small.height = h;
+    const c = small.getContext('2d', { willReadFrequently: true })!;
+    this.drawSource(c, w, h);
+    const seen: number[][] = [];
+    for (const i of [0, 5, 9, 13, 17]) {
+      // Halfway from each landmark to the middle of the hand, which is always skin.
+      const m = palmCenter(hands[0]);
+      const q = this.px({ x: (hands[0].pts[i].x + m.x) / 2, y: (hands[0].pts[i].y + m.y) / 2 });
+      const x = Math.round((q.x / this.w) * w);
+      const y = Math.round((q.y / this.h) * h);
+      if (x >= 0 && y >= 0 && x < w && y < h) seen.push([...c.getImageData(x, y, 1, 1).data]);
+    }
+    return skinTone(seen);
   }
 
   /* ------------------------------- Stage ------------------------------- */
@@ -204,7 +239,7 @@ export class VfxEngine implements Stage {
     }
   }
 
-  spawn(kind: VfxKind | 'charge', o: { anchor: () => Anchor; palette: Palette; size: number; dir: 1 | -1; owner: number }, make?: Effect): Effect {
+  spawn(kind: VfxKind | 'charge', o: { anchor: () => Anchor; palette: Palette; size: number; dir: 1 | -1; owner: number; skin?: string }, make?: Effect): Effect {
     const e = make ?? createEffect(kind as VfxKind, o);
     // One live effect per caster keeps the frame readable.
     for (const x of this.effects) if (x.owner === o.owner) x.e.cut();
@@ -426,7 +461,7 @@ export class VfxEngine implements Stage {
         c.forEach((i, k) => ctx[k ? 'lineTo' : 'moveTo'](P[i].x, P[i].y));
       };
       const ink = '#0A0A0C';
-      const skin = '#F1C7A5';
+      const skin = PUPPET_SKIN;
       wrist();
       ctx.strokeStyle = ink;
       ctx.lineWidth = s * 0.72;
@@ -667,21 +702,27 @@ export class VfxEngine implements Stage {
     const pal = s.palette;
     const dir = s.from === 0 ? 1 : -1;
     switch (s.vfx) {
-      case 'cranes': case 'cyclone': case 'migration': case 'wave': case 'feathers':
+      case 'cranes': case 'cyclone':
+        return sphere(ctx, x, y, r * 1.5, t, pal);
+      case 'pistol': case 'gatling': case 'bazooka': case 'redhawk':
+        // The stretched arm is drawn by the effect itself. Only the rush of air travels.
+        for (let i = 0; i < 3; i++) swoosh(ctx, x - dir * i * r * 1.4, y, r * (2.2 - i * 0.4), a - 1.3, 2.6, r * 0.3, i ? pal.main : pal.core, { flat: 0.5, tilt: a + Math.PI / 2 });
+        return;
+      case 'migration': case 'wave': case 'feathers':
         for (let i = 0; i < 5; i++) crane(ctx, x - dir * r * (i % 3) * 1.3, y + (i - 2) * r * 0.7, r * 1.15, a, Math.sin(t * 16 + i * 2), '#ffffff', pal.main);
         return;
-      case 'needle': case 'loom': case 'comet':
+      case 'loom': case 'comet':
         for (let i = -1; i <= 1; i++) needle(ctx, x - dir * Math.abs(i) * r * 1.6, y + i * r * 0.9, r * 6, r * 0.8, a, pal);
         return;
-      case 'koi': case 'ascend': case 'serpent':
+      case 'ascend': case 'serpent':
         return koi(ctx, Array.from({ length: 23 }, (_, i) => ({ x: x - Math.cos(a) * i * r * 0.36, y: y - Math.sin(a) * i * r * 0.36 + Math.sin(t * 14 - i * 0.4) * r * 0.3 * (i / 14) })), r * 0.85, t, pal);
-      case 'inkbreak': case 'inktide':
+      case 'inktide':
         for (let i = 3; i >= 0; i--) splat(ctx, x - dir * i * r * 1.1, y, r * (1.2 - i * 0.22), i + 3, i ? '#0A0A0C' : pal.main);
         return;
-      case 'bell': case 'toll':
+      case 'toll':
         for (let i = 0; i < 3; i++) petalRing(ctx, x - dir * i * r * 1.1, y, r * (1.7 - i * 0.35), r * 0.3, i ? pal.main : pal.core, 10, t * 3 + i);
         return;
-      case 'hammer': case 'anvils': case 'colossus':
+      case 'anvils': case 'colossus':
         return hammer(ctx, x, y, r * 1.9, t * 11 * dir, 1, pal);
       case 'kites': case 'festival': case 'typhoon':
         for (let i = -1; i <= 1; i++) kite(ctx, x - dir * Math.abs(i) * r * 1.5, y + i * r * 1.5, r * 1.4, a, t + i, pal);
@@ -702,14 +743,27 @@ export class VfxEngine implements Stage {
         glow(ctx, x, y, r * 4.5, pal.main, 1);
         disc(ctx, x, y, r * 1.5, '#0A0A0C');
         return crescent(ctx, x, y, r * 1.38, 0.7, t * 3, pal.core, pal.main, '#12062B');
+      case 'bell':
+        glow(ctx, x, y, r * 5, pal.main, 1);
+        disc(ctx, x, y, r * 1.75, '#0A0A0C');
+        return sphere(ctx, x, y, r * 1.5, t * 1.4, { main: pal.main, accent: '#5B13B8', core: pal.core });
+      case 'hammer':
+        glow(ctx, x, y, r * 6, pal.main, 1);
+        return sphere(ctx, x, y, r * 2.3, t * 0.4, { main: pal.main, accent: '#0B6FD6', core: pal.core });
+      case 'inkbreak':
+        glow(ctx, x, y, r * 4, pal.main, 1);
+        for (let i = 0; i < 4; i++) lightning(ctx, { x: x - dir * r * (5 + i), y: y + (i - 1.5) * r * 0.7 }, { x, y }, { spread: r * 1.1, width: 6, color: i % 2 ? pal.main : '#0A0A0C', core: i % 2 ? '#ffffff' : '#0A0A0C', additive: i % 2 === 1, seed: Math.floor(t * 20) * 4 + i, branches: 2 });
+        burst(ctx, x, y, r * 1.6, 10, Math.floor(t * 16), 0.5);
+        ctx.fillStyle = '#0A0A0C';
+        return ctx.fill();
       case 'river': case 'molten': case 'beam':
         beam(ctx, from.x, from.y, a, Math.hypot(x - from.x, y - from.y), r * 0.7, t, { outer: pal.main, mid: pal.accent, core: pal.core });
         glow(ctx, x, y, r * 4, pal.main, 1);
-        return gem(ctx, x, y, r * 0.9, t * 3, pal);
-      case 'lightning':
+        return s.vfx === 'beam' ? gem(ctx, x, y, r * 0.9, t * 3, pal) : sphere(ctx, x, y, r * 1.2, t, pal);
+      case 'needle': case 'lightning':
         lightning(ctx, { x: x - dir * r * 5, y }, { x, y }, { spread: r, width: 5, color: pal.main, seed: Math.floor(t * 20) + 1, branches: 4 });
         return glow(ctx, x, y, r * 4, pal.main, 1);
-      case 'fire': case 'eruption': case 'spire': case 'fortress':
+      case 'koi': case 'fire': case 'eruption': case 'spire': case 'fortress':
         glow(ctx, x, y, r * 4, pal.main, 0.9);
         for (let i = 0; i < 7; i++) lick(ctx, x, y, a + Math.PI + (i - 3) * 0.32, r * (3.4 - Math.abs(i - 3) * 0.5), r * 1.3, Math.sin(t * 16 + i) * r * 0.5, i % 2 ? pal.main : pal.accent);
         disc(ctx, x, y, r * 1.02, '#0A0A0C');

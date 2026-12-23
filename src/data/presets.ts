@@ -1,27 +1,30 @@
 import type { Combo, ComboStyle, School, Power, VfxKind } from '../engine/types';
 
-/** Built-in techniques, one per hand sign. */
+/**
+ * Built-in techniques, one per hand sign. Ids are saved in players' Dojo packs, so they stay the
+ * same when a technique is renamed: `cranes` is the Rasengan, `river` the Kamehameha, and so on.
+ */
 export const POWERS: Power[] = [
   {
-    id: 'eclipse', name: 'Moonless Court', short: 'ECLIPSE', kanji: '朧月蝕', school: 'VEIL',
+    id: 'eclipse', name: 'Infinite Void', short: 'VOID', kanji: '領域展開', school: 'VEIL',
     sign: 'Cross your middle finger over your index finger, pointing up',
     power: 90, type: 'NIGHT', vfx: 'eclipse', chargeMs: 350, hands: 1,
-    palette: { main: '#8A2BE2', accent: '#FF6FC1', core: '#F7EEFF' },
-    chants: ['moonless court', 'moonless', 'eclipse', '朧月蝕'],
+    palette: { main: '#8A2BE2', accent: '#A855F7', core: '#F3E8FF' },
+    chants: ['domain expansion', 'infinite void', 'domain', 'ryoiki tenkai', 'ryouiki tenkai', '領域展開'],
   },
   {
-    id: 'bell', name: 'Dusk Bell', short: 'BELL', kanji: '宵鐘', school: 'VEIL',
+    id: 'bell', name: 'Hollow Purple', short: 'PURPLE', kanji: '虚式・紫', school: 'VEIL',
     sign: 'Touch your thumb to your middle finger, like a snap about to go off',
-    power: 100, type: 'WAVE', vfx: 'bell', chargeMs: 350, hands: 1,
-    palette: { main: '#FF4FA3', accent: '#8A1C6B', core: '#FFE3F2' },
-    chants: ['dusk bell', 'desk bell', 'ring the bell', '宵鐘'],
+    power: 100, type: 'ORB', vfx: 'bell', chargeMs: 350, hands: 1,
+    palette: { main: '#A855F7', accent: '#FF003C', core: '#FFFFFF' },
+    chants: ['hollow purple', 'purple', 'murasaki'],
   },
   {
-    id: 'inkbreak', name: 'Ink Breaker', short: 'INK', kanji: '墨砕', school: 'VEIL',
+    id: 'inkbreak', name: 'Black Flash', short: 'FLASH', kanji: '黒閃', school: 'VEIL',
     sign: 'Close one fist',
     power: 75, type: 'STRIKE', vfx: 'inkbreak', chargeMs: 350, hands: 1,
-    palette: { main: '#7C5CFF', accent: '#0A0A0C', core: '#FFFFFF' },
-    chants: ['ink breaker', 'ink break', 'inc breaker', '墨砕'],
+    palette: { main: '#FF003C', accent: '#0A0A0C', core: '#FFFFFF' },
+    chants: ['black flash', 'kokusen', '黒閃'],
   },
   {
     id: 'stag', name: 'Night Stag', short: 'STAG', kanji: '夜鹿', school: 'VEIL',
@@ -38,25 +41,25 @@ export const POWERS: Power[] = [
     chants: ['lantern parade', 'lantern', 'lanterns', '灯籠'],
   },
   {
-    id: 'cranes', name: 'Crane Squall', short: 'CRANES', kanji: '鶴嵐', school: 'GALE',
+    id: 'cranes', name: 'Rasengan', short: 'RASENGAN', kanji: '螺旋丸', school: 'GALE',
     sign: 'Hold an open palm to the camera',
     power: 80, type: 'ORB', vfx: 'cranes', chargeMs: 350, hands: 1,
     palette: { main: '#00E5FF', accent: '#38BDF8', core: '#FFFFFF' },
-    chants: ['crane squall', 'cranes', 'crane school', '鶴嵐'],
+    chants: ['rasengan', 'rasen gan', 'russian gun', 'resign gun', '螺旋丸'],
   },
   {
-    id: 'needle', name: 'Sky Needle', short: 'NEEDLE', kanji: '天針', school: 'GALE',
+    id: 'needle', name: 'Chidori', short: 'CHIDORI', kanji: '千鳥', school: 'GALE',
     sign: 'Raise a peace sign, or two fingers held together',
     power: 85, type: 'PIERCE', vfx: 'needle', chargeMs: 350, hands: 1,
-    palette: { main: '#2FE6C4', accent: '#0A8F8A', core: '#FFFFFF' },
-    chants: ['sky needle', 'skyneedle', 'needle', '天針'],
+    palette: { main: '#38BDF8', accent: '#00E5FF', core: '#FFFFFF' },
+    chants: ['chidori', 'lightning blade', 'raikiri', 'cheetos', '千鳥'],
   },
   {
-    id: 'river', name: 'Star River', short: 'RIVER', kanji: '星河', school: 'GALE',
+    id: 'river', name: 'Kamehameha', short: 'KAMEHA', kanji: 'かめはめ波', school: 'GALE',
     sign: 'Cup two hands together to charge, then push them apart to fire',
     power: 95, type: 'BEAM', vfx: 'river', chargeMs: 350, hands: 2,
-    palette: { main: '#1E7BFF', accent: '#7DF0E0', core: '#FFFFFF' },
-    chants: ['star river', 'starry river', 'river', '星河'],
+    palette: { main: '#00A8FF', accent: '#00E5FF', core: '#FFFFFF' },
+    chants: ['kamehameha', 'kame hame ha', 'come here', 'kamehame', 'かめはめ波'],
   },
   {
     id: 'spire', name: 'Wind Spire', short: 'SPIRE', kanji: '旋塔', school: 'GALE',
@@ -73,25 +76,25 @@ export const POWERS: Power[] = [
     chants: ['triple kite', 'triple kites', 'kites', '三凧'],
   },
   {
-    id: 'koi', name: 'Ember Koi', short: 'KOI', kanji: '炎鯉', school: 'FORGE',
+    id: 'koi', name: 'Katon: Fireball', short: 'KATON', kanji: '火遁・豪火球', school: 'FORGE',
     sign: 'Cross index and middle finger, then tip the hand sideways',
     power: 70, type: 'FIRE', vfx: 'koi', chargeMs: 350, hands: 1,
     palette: { main: '#FF4D00', accent: '#C1121F', core: '#FFD600' },
-    chants: ['ember koi', 'amber koi', 'ember coy', 'koi', '炎鯉'],
+    chants: ['fireball', 'fire ball', 'katon', 'fire style', '火遁'],
   },
   {
-    id: 'hammer', name: 'Star Hammer', short: 'HAMMER', kanji: '星槌', school: 'FORGE',
+    id: 'hammer', name: 'Spirit Bomb', short: 'GENKI', kanji: '元気玉', school: 'FORGE',
     sign: 'Raise an open palm above your head',
     power: 110, type: 'HEAVY', vfx: 'hammer', chargeMs: 800, hands: 1,
-    palette: { main: '#FF9100', accent: '#FFD600', core: '#FFF9DC' },
-    chants: ['star hammer', 'hammer', '星槌'],
+    palette: { main: '#7DE3FF', accent: '#FFD600', core: '#FFFFFF' },
+    chants: ['spirit bomb', 'genki dama', '元気玉'],
   },
   {
-    id: 'furnace', name: 'Furnace Heart', short: 'FURNACE', kanji: '炉心', school: 'FORGE',
+    id: 'furnace', name: 'Super Saiyan Aura', short: 'AURA', kanji: '超サイヤ人', school: 'FORGE',
     sign: 'Clench both fists',
     power: 0, type: 'BUFF', vfx: 'furnace', chargeMs: 350, hands: 2,
-    palette: { main: '#FF6A1A', accent: '#C1121F', core: '#FFE08A' },
-    chants: ['furnace heart', 'furnace', '炉心'],
+    palette: { main: '#FFD600', accent: '#FF9100', core: '#FFFBE0' },
+    chants: ['super saiyan', 'super saiyen', 'power up'],
   },
   {
     id: 'rivets', name: 'Rivet Shot', short: 'RIVETS', kanji: '鋲撃', school: 'FORGE',
@@ -107,15 +110,22 @@ export const POWERS: Power[] = [
     palette: { main: '#FFC83D', accent: '#C2691A', core: '#FFF7D6' },
     chants: ['iron guard', 'iron god', 'guard', '鉄壁'],
   },
+  {
+    id: 'pistol', name: 'Gum-Gum Pistol', short: 'PISTOL', kanji: 'ゴムゴムの銃', school: 'FORGE',
+    sign: 'Close one fist and point it sideways, as if you were punching',
+    power: 78, type: 'STRETCH', vfx: 'pistol', chargeMs: 350, hands: 1,
+    palette: { main: '#FF2E3E', accent: '#B3101F', core: '#FFE45C' },
+    chants: ['gum gum pistol', 'gum gum', 'gomu gomu', 'rubber pistol', 'ゴムゴムの'],
+  },
 ];
 
 /** Seal chains and the ultimates they unleash. Every sequence entry is a power id. */
 export const COMBOS: Combo[] = [
   {
-    id: 'u-night', name: 'Endless Night', short: 'ENDLESS', kanji: '常夜', school: 'VEIL', style: 'BURST',
+    id: 'u-night', name: 'Unlimited Hollow Overdrive', short: 'OVERDRIVE', kanji: '無量空処・極', school: 'VEIL', style: 'BURST',
     sequence: ['inkbreak', 'bell', 'eclipse'], power: 135, vfx: 'nightfall', piercing: true,
-    palette: { main: '#A855F7', accent: '#FF4FA3', core: '#FFFFFF' },
-    chants: ['endless night', 'endless knight'],
+    palette: { main: '#A855F7', accent: '#FF003C', core: '#FFFFFF' },
+    chants: ['unlimited hollow', 'hollow overdrive', 'overdrive'],
   },
   {
     id: 'u-paper', name: 'Paper Moon', short: 'MOON', kanji: '紙月', school: 'VEIL', style: 'DRAIN',
@@ -160,10 +170,10 @@ export const COMBOS: Combo[] = [
     chants: ['paper theatre', 'paper theater'],
   },
   {
-    id: 'u-cyclone', name: 'Thousand Crane Cyclone', short: 'CYCLONE', kanji: '千鶴嵐', school: 'GALE', style: 'STORM',
+    id: 'u-cyclone', name: 'Rasenshuriken', short: 'SHURIKEN', kanji: '螺旋手裏剣', school: 'GALE', style: 'STORM',
     sequence: ['cranes', 'needle', 'cranes'], power: 125, vfx: 'cyclone', hits: 3,
     palette: { main: '#00E5FF', accent: '#38BDF8', core: '#FFFFFF' },
-    chants: ['thousand crane cyclone', 'thousand cranes', 'cyclone'],
+    chants: ['rasenshuriken', 'rasen shuriken', 'sage art'],
   },
   {
     id: 'u-festival', name: 'Kite Festival', short: 'FESTIVAL', kanji: '凧祭', school: 'GALE', style: 'STORM',
@@ -208,10 +218,10 @@ export const COMBOS: Combo[] = [
     chants: ['feather waltz', 'feather walls', 'feathers'],
   },
   {
-    id: 'u-molten', name: 'Molten River', short: 'MOLTEN', kanji: '灼熱河', school: 'FORGE', style: 'BEAM',
+    id: 'u-molten', name: 'Final Kamehameha', short: 'FINAL K', kanji: '超かめはめ波', school: 'FORGE', style: 'BEAM',
     sequence: ['furnace', 'river'], power: 130, vfx: 'molten', clashMultiplier: 1.5,
-    palette: { main: '#FF9100', accent: '#2F8CFF', core: '#FFFFFF' },
-    chants: ['molten river', 'molten'],
+    palette: { main: '#FFD600', accent: '#00A8FF', core: '#FFFFFF' },
+    chants: ['final kamehameha', 'final flash'],
   },
   {
     id: 'u-ascend', name: 'Koi Ascending', short: 'ASCEND', kanji: '鯉昇', school: 'FORGE', style: 'BURN',
@@ -260,6 +270,24 @@ export const COMBOS: Combo[] = [
     sequence: ['hammer', 'guard', 'furnace'], power: 138, vfx: 'colossus', piercing: true,
     palette: { main: '#FFA62B', accent: '#4A4E69', core: '#FFF1D0' },
     chants: ['iron colossus', 'colossus'],
+  },
+  {
+    id: 'u-gatling', name: 'Gum-Gum Gatling', short: 'GATLING', kanji: 'ゴムゴムの銃乱打', school: 'FORGE', style: 'STORM',
+    sequence: ['pistol', 'inkbreak', 'pistol'], power: 130, vfx: 'gatling', hits: 6,
+    palette: { main: '#FF2E3E', accent: '#FF9100', core: '#FFE45C' },
+    chants: ['gum gum gatling', 'gatling', 'gatling gun'],
+  },
+  {
+    id: 'u-bazooka', name: 'Gum-Gum Bazooka', short: 'BAZOOKA', kanji: 'ゴムゴムのバズーカ', school: 'FORGE', style: 'BURST',
+    sequence: ['pistol', 'furnace'], power: 126, vfx: 'bazooka',
+    palette: { main: '#FFC400', accent: '#FF2E3E', core: '#FFFBE0' },
+    chants: ['gum gum bazooka', 'bazooka'],
+  },
+  {
+    id: 'u-redhawk', name: 'Gum-Gum Red Hawk', short: 'RED HAWK', kanji: '火拳銃', school: 'FORGE', style: 'BURN',
+    sequence: ['koi', 'pistol'], power: 132, vfx: 'redhawk',
+    palette: { main: '#FF5A1F', accent: '#C1121F', core: '#FFE45C' },
+    chants: ['red hawk', 'gum gum red hawk'],
   },
   {
     id: 'u-daynight', name: 'Day Meets Night', short: 'DAY+NIGHT', kanji: '日月', school: 'FORGE', style: 'BEAM',
@@ -318,9 +346,10 @@ export const ARCHETYPES: { id: VfxKind; label: string }[] = [
 ];
 
 export const ULTIMATE_PRESETS: { id: VfxKind; label: string }[] = [
-  { id: 'nightfall', label: 'Night Breaks' },
-  { id: 'cyclone', label: 'Cyclone' },
-  { id: 'molten', label: 'Braided River' },
+  { id: 'nightfall', label: 'Dimension Shatter' },
+  { id: 'cyclone', label: 'Storm Blade' },
+  { id: 'molten', label: 'Twin Beam' },
+  { id: 'gatling', label: 'Rubber Gatling' },
   { id: 'papermoon', label: 'Paper Moon' },
   { id: 'hunt', label: 'Wild Hunt' },
   { id: 'anvils', label: 'Anvil Rain' },

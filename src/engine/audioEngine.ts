@@ -206,23 +206,25 @@ export class AudioEngine {
     switch (kind) {
       case 'eclipse':
       case 'ring':
-        // The room holds its breath: a low hum with a slow swell over it.
+        // Sub-bass void hum with a reversed swell.
         this.boom(0.9);
         this.tone(55, 41, 2.6, 'sine', 0.7, 0.05, 0.4);
         this.tone(82.5, 62, 2.4, 'triangle', 0.28, 0.05, 0.6);
-        this.pluck([62, 65, 69], 0.16, 0.1, 0.2);
+        this.tone(1240, 310, 1.8, 'sine', 0.07, 0.1, 0.5);
         this.noise('bandpass', 260, 90, 2.2, 0.25, 0, 4, 0.7);
         break;
       case 'bell':
-        this.struck(196, 3.2, 0.42);
-        this.struck(196, 2.2, 0.16, 0.42);
-        this.boom(0.8);
+        this.tone(220, 880, 0.75, 'sawtooth', 0.13, 0, 0.4);
+        this.tone(330, 60, 0.75, 'sawtooth', 0.13, 0, 0.4);
+        this.boom(1.2, 0.75);
+        this.tone(70, 38, 1.8, 'sine', 0.7, 0.78, 0.05);
+        this.crackle(1.3, 28, 0.22, 0.8);
         break;
       case 'inkbreak':
         this.noise('highpass', 5200, 900, 0.09, 1);
         this.boom(1.4, 0.02);
         this.tone(70, 28, 0.9, 'square', 0.22, 0.02);
-        this.splash(0.4, 0.5, 0.05);
+        this.crackle(0.45, 50, 0.4, 0.04);
         break;
       case 'stag':
         this.gallop(3, 0.3);
@@ -235,20 +237,18 @@ export class AudioEngine {
         break;
       case 'cranes':
       case 'orb':
-        this.gust(1.6, 0.6, 0, 420, 2300);
-        this.flutter(18, 0.075, 0.45, 0.05);
+        // Wind rush with a fast wobble.
+        this.noise('bandpass', 420, 2400, 1.7, 0.55, 0, 2.5, 0.12);
+        this.noise('bandpass', 1900, 900, 1.7, 0.25, 0, 6, 0.2);
+        for (let i = 0; i < 14; i++) this.tone(300 + i * 34, 520 + i * 40, 0.11, 'sine', 0.09, i * 0.09);
         this.tone(110, 70, 0.4, 'sine', 0.5);
         break;
       case 'needle':
-        // One thin whistle, and the air closing behind it.
-        this.tone(1900, 5200, 0.16, 'sine', 0.2);
-        this.noise('highpass', 6000, 2400, 0.35, 0.5, 0.1);
-        this.tone(3300, 3260, 0.9, 'sine', 0.06, 0.16);
-        this.boom(0.55, 0.14);
-        break;
       case 'lightning':
         this.crackle(1.5, 60, 0.55);
         this.noise('highpass', 3200, 5200, 1.4, 0.16, 0, 1, 0.02);
+        // A thousand birds: quick, uneven chirps.
+        for (let t = 0; t < 1.3; t += 0.045 + Math.random() * 0.03) this.tone(2700 + Math.random() * 1500, 4600, 0.035, 'triangle', 0.06, t);
         this.boom(0.55);
         break;
       case 'spire':
@@ -265,29 +265,31 @@ export class AudioEngine {
         break;
       case 'koi':
       case 'fire':
-        this.blaze(1.7, 0.8);
+        this.noise('lowpass', 260, 1500, 0.4, 0.8, 0, 1, 0.1);
+        this.noise('lowpass', 1500, 240, 1.7, 0.75, 0.35, 1, 0.05);
         this.tone(75, 42, 1.4, 'sawtooth', 0.16, 0.1, 0.2);
+        this.crackle(1.6, 14, 0.18, 0.3);
         break;
       case 'river':
       case 'beam':
-        this.splash(0.5, 0.8);
+        this.noise('bandpass', 900, 2600, 0.12, 0.7);
         this.boom(1.1, 0.02);
-        this.noise('lowpass', 3000, 700, 1.8, 0.75, 0.05, 1, 0.05);
-        this.pluck([76, 79, 83, 88, 91, 95], 0.09, 0.09, 0.1);
-        this.tone(98, 73, 1.6, 'triangle', 0.35, 0.05, 0.05);
+        this.tone(190, 95, 1.7, 'sawtooth', 0.26, 0.03, 0.03);
+        this.tone(382, 190, 1.7, 'sawtooth', 0.12, 0.03, 0.03);
+        this.noise('lowpass', 3200, 700, 1.7, 0.6, 0.03, 1, 0.04);
         break;
       case 'hammer':
-        this.tone(130, 520, 0.8, 'sine', 0.2, 0, 0.5);
-        this.clank(1.3, 0.85, 0.6);
-        this.boom(1.5, 0.85);
+        this.tone(130, 520, 2.1, 'sine', 0.24, 0, 1.2);
+        this.tone(196, 784, 2.1, 'triangle', 0.13, 0, 1.4);
+        for (let i = 0; i < 12; i++) this.tone(880 + i * 90, 1320 + i * 90, 0.3, 'sine', 0.05, i * 0.16);
         break;
       case 'furnace':
       case 'aura':
-        // Bellows, twice, then the fire catches.
-        this.noise('lowpass', 300, 900, 0.32, 0.8, 0, 1, 0.16);
-        this.noise('lowpass', 300, 1200, 0.32, 0.9, 0.36, 1, 0.16);
-        this.blaze(2, 0.7, 0.6);
-        this.tone(65, 65, 1.8, 'triangle', 0.35, 0.6, 0.2);
+        // Rising ki scream over a burning floor.
+        this.tone(140, 1100, 0.6, 'sawtooth', 0.2, 0, 0.3);
+        this.boom(1, 0.5);
+        this.noise('bandpass', 500, 1400, 2.4, 0.4, 0.4, 1.4, 0.15);
+        for (let i = 0; i < 16; i++) this.tone(420, 620, 0.09, 'sawtooth', 0.045, 0.55 + i * 0.12);
         break;
       case 'rivets':
         [0, 0.12, 0.24].forEach((t) => {
@@ -299,6 +301,14 @@ export class AudioEngine {
       case 'guard':
         this.clank(1.1, 0, 0.5);
         this.struck(147, 1.2, 0.2);
+        break;
+      case 'pistol':
+        // A twang as it stretches, the smack, and the snap home.
+        this.tone(130, 620, 0.18, 'triangle', 0.4, 0.08, 0.02);
+        this.boom(1.1, 0.26);
+        this.noise('bandpass', 1800, 500, 0.12, 1, 0.26, 1.5);
+        for (let i = 0; i < 5; i++) this.tone(320 - i * 30, 210 - i * 20, 0.1, 'triangle', 0.16 - i * 0.025, 0.36 + i * 0.09);
+        this.tone(640, 120, 0.16, 'triangle', 0.3, 1.1);
         break;
       default:
         this.ultimate(kind);
@@ -314,12 +324,15 @@ export class AudioEngine {
       this.tone(62, 24, 1.8, 'sine', 0.9, at, 0.01);
     };
     switch (kind) {
-      case 'nightfall': this.splash(1, 0.7); this.struck(98, 2.5, 0.3, 0.3); land(1.45); return this.crackle(1.6, 26, 0.3, 1.45);
+      case 'nightfall': this.tone(220, 880, 1.4, 'sawtooth', 0.12, 0, 0.6); this.tone(330, 60, 1.4, 'sawtooth', 0.12, 0, 0.6); land(1.45); return this.crackle(1.6, 40, 0.35, 1.45);
       case 'migration': this.flutter(40, 0.06, 0.5); this.gust(2, 0.5); land(1.7); return this.struck(110, 3, 0.3, 1.7);
-      case 'cyclone': this.gust(3, 0.9, 0.1); this.flutter(34, 0.07, 0.5, 0.3); return [0.5, 1.05, 1.6].forEach((t) => land(t, 1));
+      case 'cyclone': this.gust(3, 0.9, 0.1, 700, 3400); for (let i = 0; i < 26; i++) this.tone(900 + (i % 4) * 160, 500, 0.09, 'sawtooth', 0.05, 0.2 + i * 0.1); return [0.5, 1.05, 1.6].forEach((t) => land(t, 1));
       case 'festival': this.gust(2.6, 0.6, 0.1); this.flutter(24, 0.08, 0.5, 0.2); this.pluck([76, 79, 81, 84, 81, 88], 0.15, 0.13, 0.2); return [0.5, 1.05, 1.6].forEach((t) => land(t, 0.9));
       case 'typhoon': this.gust(3, 1, 0, 160, 1300); this.gust(2.4, 0.7, 0.5, 300, 2600); return land(2.2);
-      case 'molten': this.blaze(2.6, 0.9, 0.3); this.splash(1, 0.9, 0.7); this.tone(98, 55, 2.2, 'sawtooth', 0.22, 0.7, 0.03); return land(0.7);
+      case 'molten': this.tone(140, 1100, 0.7, 'sawtooth', 0.16, 0, 0.4); this.tone(190, 80, 2.4, 'sawtooth', 0.26, 0.7, 0.03); this.noise('lowpass', 3200, 600, 2.4, 0.7, 0.7, 1, 0.04); this.crackle(2, 30, 0.25, 0.8); return land(0.7);
+      case 'gatling': for (let i = 0; i < 30; i++) { this.noise('bandpass', 1500 + (i % 5) * 200, 500, 0.06, 0.7, 0.25 + i * 0.06, 1.4); this.tone(150, 60, 0.07, 'sine', 0.4, 0.25 + i * 0.06); } this.tone(120, 700, 0.25, 'triangle', 0.4, 2.05); return land(2.3, 1.9);
+      case 'bazooka': this.tone(110, 760, 0.85, 'triangle', 0.3, 0, 0.3); this.noise('bandpass', 500, 3000, 0.2, 0.7, 0.92, 2); return land(1.12, 2);
+      case 'redhawk': this.blaze(2.2, 1, 0.1); this.tone(130, 700, 0.22, 'triangle', 0.35, 0.4); land(0.62, 1.2); this.tone(1900, 900, 0.7, 'sawtooth', 0.07, 1.05, 0.05); return land(1.05, 1.8);
       case 'ascend': this.splash(1, 0.8); this.blaze(2.4, 0.8, 0.8); this.tone(82, 330, 1.4, 'triangle', 0.25, 0.4, 0.3); return land(1.3);
       case 'wave': this.splash(1.4, 1); this.splash(1.6, 1, 1.2); return land(1.35);
       case 'hunt': this.gallop(8, 0.27, 0.1); this.tone(262, 392, 0.7, 'sawtooth', 0.09, 0.1, 0.2); return land(1.6, 1.2);

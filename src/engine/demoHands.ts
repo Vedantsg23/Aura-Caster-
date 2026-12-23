@@ -131,5 +131,6 @@ export const DEMO_MOVES: Record<string, DemoStep[]> = {
   kites: [{ pose: 'three', hands: 1, rot: 0, seconds: 2 }],
   rivets: [{ pose: 'gun', hands: 1, rot: 0.45, seconds: 2 }],
   guard: [{ pose: 'thumb', hands: 1, rot: 0, seconds: 2 }],
+  pistol: [{ pose: 'fist', hands: 1, rot: 1.45, seconds: 2 }],
   furnace: [{ pose: 'fist', hands: 2, rot: 0, gap: 4.2, seconds: 2.6 }],
 };
