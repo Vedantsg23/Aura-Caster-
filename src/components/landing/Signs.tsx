@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import { FRANCHISES, POWERS } from '../../data/presets';
+import { SCHOOLS, POWERS } from '../../data/presets';
 import { Corners, SignGlyph } from '../ui';
 import { Clip } from './Clip';
 
 /** Every sign beside the thing it does. Pointing at a row plays its clip. */
 export function Signs() {
-  const [id, setId] = useState('void');
+  const [id, setId] = useState('eclipse');
   const p = POWERS.find((x) => x.id === id)!;
   const stage = useRef<HTMLDivElement>(null);
   return (
@@ -19,7 +19,7 @@ export function Signs() {
           </div>
           <div className="mt-4 flex items-start justify-between gap-6 max-lg:hidden">
             <p className="max-w-md text-xl leading-snug">{p.sign}.</p>
-            <p className="readout shrink-0 pt-1.5">{FRANCHISES[p.franchise].label} // {p.type}{p.power ? ` // ${p.power}` : ''}</p>
+            <p className="readout shrink-0 pt-1.5">{SCHOOLS[p.school].label} // {p.type}{p.power ? ` // ${p.power}` : ''}</p>
           </div>
         </div>
         <ul>

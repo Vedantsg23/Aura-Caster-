@@ -5,7 +5,7 @@ import { Clip } from './Clip';
 
 /** Chains of seals, written as formulas on full-width bands of their own colour. */
 export function Ultimates() {
-  const [open, setOpen] = useState('u-overdrive');
+  const [open, setOpen] = useState('u-night');
   return (
     <section id="ultimates" className="bg-ink pt-24 sm:pt-32">
       <div className="mb-12 flex flex-wrap items-end justify-between gap-6 px-4 sm:px-6">

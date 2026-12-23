@@ -6,7 +6,7 @@ import { modeLink } from './openMode';
 export function Closing() {
   return (
     <>
-      <section className="relative overflow-hidden bg-dbz px-4 py-24 text-ink sm:px-6 sm:py-32">
+      <section className="relative overflow-hidden bg-forge px-4 py-24 text-ink sm:px-6 sm:py-32">
         <div aria-hidden className="absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(#0A0A0C 26%, transparent 28%)', backgroundSize: '14px 14px', maskImage: 'linear-gradient(115deg, transparent 30%, #000)' }} />
         <div className="relative grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <div>

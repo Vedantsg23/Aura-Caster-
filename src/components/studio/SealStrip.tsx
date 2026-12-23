@@ -30,7 +30,7 @@ export function SealStrip({ seals, pack, compact, align = 'center' }: { seals: S
         })}
       </ol>
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/15">
-        <div className="h-full origin-left rounded-full bg-dbz transition-transform duration-100 ease-linear" style={{ transform: `scaleX(${Math.max(0, seals.remaining)})` }} />
+        <div className="h-full origin-left rounded-full bg-forge transition-transform duration-100 ease-linear" style={{ transform: `scaleX(${Math.max(0, seals.remaining)})` }} />
       </div>
     </motion.div>
   );

@@ -1,9 +1,9 @@
 /** Slide-over trainer with two tabs: teach a sign, or chain signs into an ultimate. */
 import { motion } from 'framer-motion';
 import { useState } from 'react';
-import { ARCHETYPES, FRANCHISES, PALETTES, POWERS, ULTIMATE_PRESETS } from '../../data/presets';
+import { ARCHETYPES, SCHOOLS, PALETTES, POWERS, ULTIMATE_PRESETS } from '../../data/presets';
 import { SAMPLE_TARGET, type CastSession, type View } from '../../engine/castSession';
-import type { Combo, Franchise, Palette, Power, VfxKind } from '../../engine/types';
+import type { Combo, School, Palette, Power, VfxKind } from '../../engine/types';
 import { Icon, SignGlyph, SPRING } from '../ui';
 
 const slug = (s: string) => `c-${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 24)}-${Date.now().toString(36)}`;
@@ -136,7 +136,7 @@ function PowerRange({ min, max, value, onChange, color }: { min: number; max: nu
 function TrainSign({ session, view, say }: { session: CastSession; view: View; say: (s: string) => void }) {
   const [target, setTarget] = useState('new');
   const [name, setName] = useState('');
-  const [franchise, setFranchise] = useState<Franchise>('CUSTOM');
+  const [school, setSchool] = useState<School>('CUSTOM');
   const [vfx, setVfx] = useState<VfxKind>('orb');
   const [power, setPower] = useState(80);
   const [palette, setPalette] = useState<Palette>(PALETTES[0]);
@@ -150,7 +150,7 @@ function TrainSign({ session, view, say }: { session: CastSession; view: View; s
     const id = isNew ? slug(n) : target;
     const p: Power | null = isNew
       ? {
-          id, name: n, short: n.slice(0, 8).toUpperCase(), kanji: n.toUpperCase(), franchise, sign: 'Your trained sign', power, type: TYPES[vfx] ?? 'CUSTOM', vfx, palette,
+          id, name: n, short: n.slice(0, 8).toUpperCase(), kanji: n.toUpperCase(), school, sign: 'Your trained sign', power, type: TYPES[vfx] ?? 'CUSTOM', vfx, palette,
           chargeMs: 350, chants: [n.toLowerCase()], hands: 1, custom: true,
         }
       : null;
@@ -180,7 +180,7 @@ function TrainSign({ session, view, say }: { session: CastSession; view: View; s
           </label>
           <Chips legend="Effect" options={ARCHETYPES} value={vfx} onChange={setVfx} />
           <Palettes value={palette} onChange={setPalette} />
-          <Chips legend="Badge" options={(Object.keys(FRANCHISES) as Franchise[]).map((id) => ({ id, label: FRANCHISES[id].label }))} value={franchise} onChange={setFranchise} />
+          <Chips legend="Badge" options={(Object.keys(SCHOOLS) as School[]).map((id) => ({ id, label: SCHOOLS[id].label }))} value={school} onChange={setSchool} />
           <PowerRange min={50} max={100} value={power} onChange={setPower} color={palette.main} />
         </>
       )}
@@ -221,7 +221,7 @@ function Ring({ value, color, label }: { value: number; color: string; label: st
 function BuildCombo({ session, view, say }: { session: CastSession; view: View; say: (s: string) => void }) {
   const [name, setName] = useState('');
   const [seq, setSeq] = useState<string[]>([]);
-  const [vfx, setVfx] = useState<VfxKind>('overdrive');
+  const [vfx, setVfx] = useState<VfxKind>('nightfall');
   const [power, setPower] = useState(130);
   const [palette, setPalette] = useState<Palette>(PALETTES[2]);
   const all = [...POWERS, ...view.pack.powers];
@@ -233,7 +233,7 @@ function BuildCombo({ session, view, say }: { session: CastSession; view: View; 
   };
   const save = () => {
     const n = name.trim();
-    const combo: Combo = { id: slug(n), name: n, short: n.slice(0, 9).toUpperCase(), kanji: n.toUpperCase(), franchise: 'CUSTOM', sequence: seq, power, vfx, palette, chants: [n.toLowerCase()], custom: true };
+    const combo: Combo = { id: slug(n), name: n, short: n.slice(0, 9).toUpperCase(), kanji: n.toUpperCase(), school: 'CUSTOM', sequence: seq, power, vfx, palette, chants: [n.toLowerCase()], custom: true };
     say(session.saveCombo(combo) ?? `${n} is ready. Chain its seals to cast it.`);
     setName('');
     setSeq([]);

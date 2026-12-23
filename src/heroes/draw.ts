@@ -4,7 +4,7 @@
  */
 import { TAU, easeOut, rgba, seeded } from '../engine/math';
 import { burst, lick, lightning, seal, swoosh, type Ctx, type V2 } from '../engine/vfx/draw';
-import { sphere } from '../engine/vfx/effects';
+import { flock } from '../engine/vfx/shapes';
 import {
   INK, cel, crossedHand, disc, ear, face, fist, glow, hair, line, mirror, openHand, streamer, tube,
   type FaceStyle, type HairColors, type Lock,
@@ -248,7 +248,10 @@ function hayate(c: Ctx, { t, power, look, pose }: HeroFrame) {
     c.rotate(0.12);
     c.scale(1.16, 1.16);
     openHand(c, HAYATE_FACE);
-    sphere(c, 6, 6, 66 + power * 26 + Math.sin(t * 12) * 3, t, { main: '#00E5FF', accent: '#0A7BE0', core: '#ffffff' });
+    // Paper cranes circle the open palm.
+    const pal = { main: '#00E5FF', accent: '#0A7BE0', core: '#ffffff' };
+    glow(c, 0, 0, 150 + power * 60, '#00E5FF', 0.7);
+    for (const near of [false, true]) flock(c, 0, 0, 104 + power * 34, tt * 0.8, 11, 62, near, pal);
     c.restore();
   }
 }

@@ -14,14 +14,20 @@ export class ChargeTracker {
   private started = 0;
   private lastSeen = 0;
   private lastUpdate = 0;
+  private paused = 0;
 
   /**
    * Returns the power id on the exact frame a hold completes.
    * `steady` is 0 while the fingers are still moving into place, which pauses the charge. That keeps a
-   * hand on its way to one sign from casting another.
+   * hand on its way to one sign from casting another. The pause is limited, because a grainy camera
+   * makes a still hand look like it moves.
    */
   update(match: SignMatch | null, now: number, chargeMs: (id: string) => number, steady = 1): string | null {
-    if (!this.fired) this.started += (now - this.lastUpdate) * (1 - steady);
+    if (!this.fired && this.paused < RULES.settleMs) {
+      const wait = Math.min(RULES.settleMs - this.paused, (now - this.lastUpdate) * (1 - steady));
+      this.started += wait;
+      this.paused += wait;
+    }
     this.lastUpdate = now;
     if (match && match.powerId === this.sign) {
       this.lastSeen = now;
@@ -33,13 +39,17 @@ export class ChargeTracker {
       this.started = now;
       this.lastSeen = now;
       this.fired = false;
+      this.paused = 0;
     }
     if (!this.sign) {
       this.progress = 0;
       return null;
     }
-    this.progress = Math.min(1, Math.max(0, now - this.started) / chargeMs(this.sign));
-    if (this.progress >= 1 && !this.fired) {
+    // Only a frame that really shows the sign may complete it.
+    const seen = this.lastSeen === now;
+    const need = chargeMs(this.sign) * (this.match?.loose ? RULES.looseHold : 1);
+    this.progress = Math.min(1, Math.max(0, now - this.started) / need);
+    if (this.progress >= 1 && seen && !this.fired) {
       this.fired = true;
       return this.sign;
     }
@@ -56,6 +66,7 @@ export class ChargeTracker {
     this.match = null;
     this.progress = 0;
     this.fired = false;
+    this.paused = 0;
   }
 }
 
@@ -65,11 +76,23 @@ export interface SealState {
   remaining: number;
   /** Length of the longest combo this chain can still complete. */
   target: number;
+  /** Every combo still open, with the sign it needs next. */
+  next: { comboId: string; signId: string }[];
 }
 
-/** Tracks a rolling buffer of seals with a reset window between them. */
+interface Seal {
+  id: string;
+  /**
+   * May be skipped when a chain is matched. True for a sign let go almost as soon as it locked, and for one
+   * that did not fit the open chain. Both are usually a hand on its way to the next sign.
+   */
+  stray: boolean;
+}
+
+/** Tracks a rolling buffer of seals. The window counts from the moment a sign is let go. */
 export class ComboEngine {
-  private chain: string[] = [];
+  private seals: Seal[] = [];
+  private lockedAt = 0;
   private lastAt = 0;
   private combos: Combo[] = [];
 
@@ -79,36 +102,81 @@ export class ComboEngine {
 
   /** Locks a seal. Returns the ultimate it completes, if any. */
   push(id: string, now: number): Combo | null {
-    if (now - this.lastAt > RULES.sealWindowMs) this.chain = [];
-    this.lastAt = now;
-    this.chain.push(id);
-    if (this.chain.length > 3) this.chain.shift();
+    const expected = this.expected(now);
+    this.lastAt = this.lockedAt = now;
+    this.seals.push({ id, stray: expected.size > 0 && !expected.has(id) });
 
-    // The longest matching tail wins.
-    const done = this.combos
-      .filter((c) => endsWith(this.chain, c.sequence))
+    // The longest combo wins, with or without the strays in between.
+    const done = [this.complete(this.ids()), this.complete(this.kept(true))]
+      .filter((c) => c !== null)
       .sort((a, b) => b.sequence.length - a.sequence.length)[0];
     if (done) {
-      this.chain = [];
+      this.seals = [];
       return done;
     }
-    // Drop leading seals that can no longer lead anywhere, but always keep the newest.
-    while (this.chain.length > 1 && !this.combos.some((c) => startsWith(c.sequence, this.chain))) this.chain.shift();
+    // Forget leading seals that can no longer lead anywhere.
+    while (this.seals.length > 1 && !this.leads(this.ids()) && !this.leads(this.kept())) this.seals.shift();
+    if (this.seals.length === 1) this.seals[0].stray = false;
     return null;
   }
 
+  /** The newest sign is still held. The window only starts to run when it is let go. */
+  hold(now: number) {
+    if (this.seals.length) this.lastAt = now;
+  }
+
+  /** The newest sign was let go. */
+  release(now: number) {
+    const last = this.seals[this.seals.length - 1];
+    if (last && this.seals.length > 1 && now - this.lockedAt < RULES.strayMs) last.stray = true;
+  }
+
+  private complete(ids: string[]): Combo | null {
+    return this.combos.filter((c) => endsWith(ids, c.sequence)).sort((a, b) => b.sequence.length - a.sequence.length)[0] ?? null;
+  }
+  private leads(ids: string[]) {
+    return ids.length > 0 && this.combos.some((c) => startsWith(c.sequence, ids));
+  }
+  private ids() {
+    return this.seals.map((s) => s.id);
+  }
+  /** The chain without strays. `newest` keeps the last seal whatever it is. */
+  private kept(newest = false) {
+    return this.seals.filter((s, i) => !s.stray || (newest && i === this.seals.length - 1)).map((s) => s.id);
+  }
+  /** Every way to read the seals as the start of a combo, best first. */
+  private readings(): string[][] {
+    const ids = this.ids();
+    const tails = ids.map((_, i) => ids.slice(i));
+    return [tails[0] ?? [], this.kept(), ...tails.slice(1)].filter((r) => this.leads(r));
+  }
+  private expire(now: number) {
+    if (this.seals.length && now - this.lastAt > RULES.sealWindowMs) this.seals = [];
+  }
+  private after(chain: string[]) {
+    return this.combos.filter((c) => c.sequence.length > chain.length && startsWith(c.sequence, chain));
+  }
+
+  /** Signs that would continue the chain, in any reading of it. */
+  expected(now: number): Set<string> {
+    this.expire(now);
+    return new Set(this.readings().flatMap((r) => this.after(r).map((c) => c.sequence[r.length])));
+  }
+
   state(now: number): SealState {
-    if (this.chain.length && now - this.lastAt > RULES.sealWindowMs) this.chain = [];
-    const open = this.combos.filter((c) => startsWith(c.sequence, this.chain));
+    this.expire(now);
+    const chain = this.readings()[0] ?? this.ids();
+    const open = chain.length ? this.after(chain).sort((a, b) => a.sequence.length - b.sequence.length) : [];
     return {
-      chain: [...this.chain],
-      remaining: this.chain.length ? 1 - (now - this.lastAt) / RULES.sealWindowMs : 0,
-      target: this.chain.length ? Math.max(this.chain.length, ...open.map((c) => c.sequence.length)) : 3,
+      chain,
+      remaining: chain.length ? 1 - (now - this.lastAt) / RULES.sealWindowMs : 0,
+      target: chain.length ? Math.max(chain.length, ...open.map((c) => c.sequence.length)) : 3,
+      next: open.map((c) => ({ comboId: c.id, signId: c.sequence[chain.length] })),
     };
   }
 
   clear() {
-    this.chain = [];
+    this.seals = [];
   }
 }
 

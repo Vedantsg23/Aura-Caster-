@@ -52,9 +52,15 @@ export interface Shape {
   tipGap: number;
   /** True when the index and middle fingers visibly pass over each other. */
   overlap: boolean;
+  /** True when the two fingers lean toward each other from knuckle to tip, as crossed fingers do. */
+  converge: boolean;
   /** Thumb tip to the middle finger's knuckle. Large when the thumb sticks out of a fist. */
   thumbAway: number;
+  /** How far the thumb tip stands above the index knuckle, in palm sizes. */
+  thumbUp: number;
   pinch: number;
+  /** Thumb tip to index tip. Small in an OK ring, large around a held ball. */
+  indexPinch: number;
   middleReach: number;
   /** Angle of the two raised fingers from vertical, in degrees. */
   tilt: number;
@@ -80,7 +86,9 @@ export function measure(h: Hand): Shape {
   // Measured in depth too, because the knuckle line is foreshortened when the hand turns.
   const k = { x: p[9].x - p[5].x, y: p[9].y - p[5].y, z: p[9].z - p[5].z };
   const kl = Math.hypot(k.x, k.y, k.z) || 1e-6;
-  const tipGap = ((p[12].x - p[8].x) * k.x + (p[12].y - p[8].y) * k.y + (p[12].z - p[8].z) * k.z) / kl / s;
+  const along = (a: number, b: number) => ((p[b].x - p[a].x) * k.x + (p[b].y - p[a].y) * k.y + (p[b].z - p[a].z) * k.z) / kl;
+  const tipGap = along(8, 12) / s;
+  const pipGap = along(6, 10) / kl;
   const vx = (p[8].x + p[12].x - p[5].x - p[9].x) / 2;
   const vy = (p[8].y + p[12].y - p[5].y - p[9].y) / 2;
   const c = palmCenter(h);
@@ -89,8 +97,11 @@ export function measure(h: Hand): Shape {
     lean: (Math.atan2(Math.abs(p[9].x - p[0].x), p[0].y - p[9].y) * 180) / Math.PI,
     tipGap,
     overlap: [5, 6, 7].some((i) => [9, 10, 11].some((j) => segmentsCross(p[i], p[i + 1], p[j], p[j + 1]))),
+    converge: along(8, 12) / kl < 0.8 && pipGap - along(8, 12) / kl > 0.45,
     thumbAway: dist3(p[4], p[10]) / s,
+    thumbUp: (p[5].y - p[4].y) / s,
     pinch: dist3(p[4], p[12]) / s,
+    indexPinch: dist3(p[4], p[8]) / s,
     middleReach: dist3(p[12], c) / s,
     tilt: (Math.atan2(Math.abs(vx), -vy) * 180) / Math.PI,
   };
@@ -101,7 +112,7 @@ const all = (...v: number[]) => Math.min(...v);
 const up = (e: number) => smooth(0.5, 0.86, e);
 const down = (e: number) => 1 - smooth(0.3, 0.75, e);
 
-export type HandPose = 'palm' | 'peace' | 'crossed' | 'fist' | 'snap';
+export type HandPose = 'palm' | 'cradle' | 'peace' | 'crossed' | 'fist' | 'snap' | 'horns' | 'shaka' | 'point' | 'three' | 'gun' | 'thumb';
 
 /** One requirement of a pose: how well it is met, and what to tell somebody who misses it. */
 type Check = [score: number, tip: string];
@@ -109,15 +120,22 @@ type Check = [score: number, tip: string];
 function poseChecks(m: Shape): Record<HandPose, Check[]> {
   const [i, mid, r, pk] = m.ext;
   // Limits checked against photos of real crossed fingers, peace signs and paired fingers.
-  const crossed = m.overlap && m.tipGap < 0.4 ? 1 : 1 - smooth(0.05, 0.15, m.tipGap);
+  const crossed = m.converge || (m.overlap && m.tipGap < 0.4) ? 1 : 1 - smooth(0.05, 0.15, m.tipGap);
   const pinched = 1 - smooth(0.34, 0.6, m.pinch);
   const reaching = smooth(0.44, 0.66, m.middleReach);
+  const thumbOut = smooth(0.66, 0.98, m.thumbAway);
   const folded: Check = [all(down(r), down(pk)), 'Fold your ring and little fingers in'];
   return {
     palm: [
       [all(up(i), up(mid), up(r), up(pk)), 'Straighten all four fingers'],
       [smooth(0.35, 0.6, m.pinch), 'Move your thumb away from your fingers'],
-      [1 - smooth(105, 130, m.lean), 'Point your fingers up'],
+      [1 - smooth(118, 150, m.lean), 'Point your fingers up'],
+    ],
+    // A bent open hand, as if it held a ball. The thumb has to stand away from both fingers.
+    cradle: [
+      [all(...m.ext.map((e) => smooth(0.12, 0.42, e))), 'Open your hand as if it held a ball'],
+      [all(smooth(0.42, 0.62, m.pinch), smooth(0.42, 0.62, m.indexPinch)), 'Move your thumb away from your fingers'],
+      [1 - smooth(118, 150, m.lean), 'Turn your hand up'],
     ],
     peace: [[all(up(i), up(mid)), 'Straighten your index and middle fingers'], folded, [1 - crossed, 'Open the two fingers a little']],
     crossed: [
@@ -128,12 +146,41 @@ function poseChecks(m: Shape): Record<HandPose, Check[]> {
     fist: [
       [all(down(i), down(mid), down(r), down(pk)), 'Close your fist tighter'],
       [1 - all(pinched, reaching), 'Fold your thumb over your fingers'],
-      [1 - smooth(0.88, 1.06, m.thumbAway), 'Tuck your thumb in'],
+      [Math.min(1 - smooth(0.88, 1.06, m.thumbAway), 1 - smooth(0.45, 0.75, m.thumbUp)), 'Tuck your thumb in'],
     ],
     snap: [
       [pinched, 'Bring the tips of your thumb and middle finger together'],
       [reaching, 'Reach out with your middle finger'],
       [1 - 0.6 * up(mid), 'Bend your middle finger to meet your thumb'],
+    ],
+    horns: [
+      [all(up(i), up(pk)), 'Straighten your index and little fingers'],
+      [all(down(mid), down(r)), 'Fold your middle and ring fingers in'],
+    ],
+    shaka: [
+      [all(up(pk), thumbOut), 'Stretch your thumb and little finger apart'],
+      [all(down(i), down(mid), down(r)), 'Fold your three middle fingers in'],
+    ],
+    point: [
+      [up(i), 'Straighten your index finger'],
+      [all(down(mid), down(r), down(pk)), 'Fold your other three fingers in'],
+      [1 - thumbOut, 'Tuck your thumb in'],
+      [1 - all(pinched, reaching), 'Fold your middle finger in'],
+      [1 - smooth(50, 75, m.lean), 'Point it straight up'],
+    ],
+    three: [
+      [all(up(i), up(mid), up(r)), 'Straighten your index, middle and ring fingers'],
+      [down(pk), 'Fold your little finger in'],
+    ],
+    gun: [
+      [up(i), 'Straighten your index finger'],
+      [all(down(mid), down(r), down(pk)), 'Fold your other three fingers in'],
+      [thumbOut, 'Stick your thumb out'],
+    ],
+    thumb: [
+      [all(down(i), down(mid), down(r), down(pk)), 'Close your four fingers'],
+      [thumbOut, 'Lift your thumb away from your fist'],
+      [smooth(0.25, 0.6, m.thumbUp), 'Point your thumb up'],
     ],
   };
 }
@@ -141,25 +188,56 @@ function poseChecks(m: Shape): Record<HandPose, Check[]> {
 /** Scores every single-hand pose from 0 to 1. The weakest requirement decides. */
 export function scorePoses(m: Shape): Record<HandPose, number> {
   const c = poseChecks(m);
-  const score = (p: HandPose) => all(...c[p].map(([v]) => v));
-  return { palm: score('palm'), peace: score('peace'), crossed: score('crossed'), fist: score('fist'), snap: score('snap') };
+  return Object.fromEntries(Object.entries(c).map(([pose, checks]) => [pose, all(...checks.map(([v]) => v))])) as Record<HandPose, number>;
 }
 
 const POSE_SIGNS: Record<HandPose, string[]> = {
-  palm: ['rasengan', 'spiritbomb'], peace: ['chidori'], crossed: ['void', 'katon'], fist: ['blackflash'], snap: ['purple'],
+  palm: ['cranes', 'hammer'], cradle: ['cranes'], peace: ['needle'], crossed: ['eclipse', 'koi'], fist: ['inkbreak'], snap: ['bell'],
+  horns: ['stag'], shaka: ['lantern'], point: ['spire'], three: ['kites'], gun: ['rivets'], thumb: ['guard'],
 };
 
+/** Guidance toward one chosen sign, for lessons. Returns null once the hands already make it. */
+function coachToward(hands: Hand[], target: string): { powerId: string; tip: string } | null {
+  const say = (tip: string) => ({ powerId: target, tip });
+  if (!hands.length) return null;
+  if (target === 'river' || target === 'furnace') {
+    if (hands.length < 2) return say('Bring your other hand into the picture');
+    if (target === 'river') {
+      const gap = dist(palmCenter(hands[0]), palmCenter(hands[1])) / ((palmSize(hands[0]) + palmSize(hands[1])) / 2);
+      return gap > CUP_FAR ? say('Bring the heels of your hands together') : null;
+    }
+    const open = hands.map((h) => [...poseChecks(measure(h)).fist].sort((x, y) => x[0] - y[0])[0]).sort((x, y) => x[0] - y[0])[0];
+    return open[0] < MIN_CONF ? say(open[1]) : null;
+  }
+  const pose = (Object.keys(POSE_SIGNS) as HandPose[]).find((p) => POSE_SIGNS[p].includes(target));
+  if (!pose) return null;
+  // Judge the hand that is closest to the pose.
+  const best = hands
+    .map((h) => ({ shape: measure(h), y: palmCenter(h).y }))
+    .map((q) => ({ ...q, checks: poseChecks(q.shape)[pose] }))
+    .sort((a, b) => b.checks.reduce((n, [v]) => n + v, 0) - a.checks.reduce((n, [v]) => n + v, 0))[0];
+  const [weakest, tip] = [...best.checks].sort((x, y) => x[0] - y[0])[0];
+  if (weakest < MIN_CONF) return say(tip);
+  if (target === 'koi' && best.shape.tilt <= KOI_TILT) return say('Now tip your whole hand sideways');
+  if (target === 'eclipse' && best.shape.tilt > KOI_TILT) return say('Point your fingers straight up');
+  if (target === 'hammer') return say('Lift your palm above your head');
+  if (target === 'cranes') return say('Lower your palm below your forehead');
+  return null;
+}
+
 /** For hands that match nothing yet: the closest sign, and the one thing to change. */
-export function coachSign(hands: Hand[], allowed: ReadonlySet<string>): { powerId: string; tip: string } | null {
-  if (hands.length >= 2 && allowed.has('kamehameha')) {
+export function coachSign(hands: Hand[], allowed: ReadonlySet<string>, target?: string): { powerId: string; tip: string } | null {
+  if (target) return coachToward(hands, target);
+  if (hands.length >= 2 && allowed.has('river')) {
     const [a, b] = hands;
     const gap = dist(palmCenter(a), palmCenter(b)) / ((palmSize(a) + palmSize(b)) / 2);
-    if (gap < 3.6) return { powerId: 'kamehameha', tip: 'Bring the heels of your hands together' };
+    if (gap > CUP_NEAR && gap < 3.9) return { powerId: 'river', tip: 'Bring the heels of your hands together' };
   }
   let best: { powerId: string; tip: string; near: number } | null = null;
   for (const h of hands) {
     const checks = poseChecks(measure(h));
     for (const pose of Object.keys(checks) as HandPose[]) {
+      if (pose === 'cradle') continue;
       const powerId = POSE_SIGNS[pose].find((id) => allowed.has(id));
       if (!powerId) continue;
       const list = checks[pose];
@@ -273,22 +351,33 @@ export class KnnClassifier {
 /* ------------------------------ Resolver ------------------------------ */
 
 const MIN_CONF = 0.55;
-/** Crossed fingers tipped past this angle read as Katon instead of Infinite Void. */
-const KATON_TILT = 42;
+/** A sign that would continue the current chain is accepted a little earlier. */
+const EXPECT_CONF = 0.38;
+/** Distance between two palms, in palm sizes: certainly cupped below the first, certainly not above the second. */
+const CUP_NEAR = 2.3;
+const CUP_FAR = 3.3;
+/** Crossed fingers tipped past this angle read as Ember Koi instead of Moonless Court. */
+const KOI_TILT = 42;
 
 export interface ResolveContext {
-  /** Power ids that may be cast right now, from the franchise filter. */
+  /** Power ids that may be cast right now, from the school filter. */
   allowed: ReadonlySet<string>;
   knn: KnnClassifier;
   face: Face | null;
-  /** Frame height in aspect units is always 1. */
-  bothCuppedRecently?: boolean;
+  /** Signs that would continue the current seal chain. */
+  expect?: ReadonlySet<string>;
+  /** The sign that was read a moment ago. Borderline poses stay with it instead of flickering. */
+  current?: string | null;
 }
 
 /** Turns the visible hands of one player into the single best sign. */
-export function resolveSign(hands: Hand[], ctx: ResolveContext): SignMatch | null {
+export function resolveSign(all: Hand[], ctx: ResolveContext): SignMatch | null {
+  // A hidden hand is only a memory of where the second hand went. It counts for cupped hands and nothing else.
+  const hands = all.filter((h) => !h.hidden);
   if (!hands.length) return null;
   const can = (id: string) => ctx.allowed.has(id);
+  const near = (id: string) => ctx.current === id || !!ctx.expect?.has(id);
+  const bonus = (id: string) => (ctx.expect?.has(id) ? 0.15 : 0) + (ctx.current === id ? 0.05 : 0);
 
   // Trained signs win, because the user asked for them explicitly.
   if (ctx.knn.size) {
@@ -307,47 +396,63 @@ export function resolveSign(hands: Hand[], ctx: ResolveContext): SignMatch | nul
     return { h, shape, score: scorePoses(shape) };
   });
 
-  if (poses.length >= 2) {
-    const [a, b] = poses;
-    const size = (palmSize(a.h) + palmSize(b.h)) / 2;
-    const gap = dist(palmCenter(a.h), palmCenter(b.h)) / size;
-    const ids = [a.h.id, b.h.id];
-    const fists = Math.min(a.score.fist, b.score.fist);
-    if (fists > MIN_CONF && can('saiyan')) return { powerId: 'saiyan', conf: fists, handIds: ids };
-    const cupped = 1 - smooth(1.7, 2.6, gap);
-    if (cupped > MIN_CONF && fists < 0.4 && can('kamehameha')) {
-      return { powerId: 'kamehameha', conf: 0.6 + 0.4 * cupped, handIds: ids };
+  const other = poses[1] ?? all.filter((h) => h.hidden).map((h) => ({ h, shape: null, score: null }))[0];
+  if (other) {
+    const a = poses[0];
+    const size = (palmSize(a.h) + palmSize(other.h)) / 2;
+    const gap = dist(palmCenter(a.h), palmCenter(other.h)) / size;
+    const handIds = [a.h.id, other.h.id];
+    const fists = other.score ? Math.min(a.score.fist, other.score.fist) : 0;
+    // Fingers curled around a ball look like fists, so two hands that touch are always a cup.
+    const touching = gap < (ctx.current === 'furnace' ? 1.25 : 1.8);
+    if (fists > MIN_CONF && can('furnace') && !(touching && can('river'))) return { powerId: 'furnace', conf: fists, handIds };
+    const cupped = 1 - smooth(CUP_NEAR, CUP_FAR + (ctx.current === 'river' ? 0.4 : 0), gap);
+    // Two hands that each make a clear finger sign are not a cup, unless they really touch.
+    const signing = [a, other].some((q) => q.score && Math.max(q.score.peace, q.score.horns, q.score.crossed, q.score.three, q.score.point, q.score.shaka) > 0.8);
+    // With one hand covered, the other has to look like half of a cup.
+    const half = !!other.score || Math.max(a.score.palm, a.score.cradle) > 0.5 || (a.score.fist > 0.5 && gap < 1.9);
+    if (half && cupped > (near('river') ? EXPECT_CONF : MIN_CONF) && !(signing && gap > 1.5) && can('river')) {
+      return { powerId: 'river', conf: 0.6 + 0.4 * cupped, handIds };
     }
   }
 
-  let best: SignMatch | null = null;
-  const offer = (powerId: string, conf: number, h: Hand) => {
-    if (conf >= MIN_CONF && can(powerId) && (!best || conf > best.conf)) {
-      best = { powerId, conf: Math.min(conf, 0.99), handIds: [h.id] };
-    }
+  let best: (SignMatch & { rank: number }) | null = null;
+  const offer = (powerId: string, conf: number, h: Hand, loose = false) => {
+    if (conf < (near(powerId) ? EXPECT_CONF : MIN_CONF) || !can(powerId)) return;
+    const rank = conf + bonus(powerId) - (loose ? 0.3 : 0);
+    if (!best || rank > best.rank) best = { powerId, conf: Math.min(conf, 0.99), handIds: [h.id], loose, rank };
   };
   for (const { h, shape, score } of poses) {
     const c = palmCenter(h);
-    const raisedLine = ctx.face ? ctx.face.top.y + ctx.face.height * 0.1 : 0.27;
-    if (score.palm >= MIN_CONF) {
-      if (c.y < raisedLine && can('spiritbomb')) offer('spiritbomb', score.palm, h);
-      else offer('rasengan', score.palm, h);
+    const line = ctx.face ? ctx.face.top.y + ctx.face.height * 0.1 : 0.27;
+    // Around the line a palm keeps the reading it already has.
+    const slack = ctx.current === 'hammer' ? 0.05 : ctx.current === 'cranes' ? -0.05 : 0;
+    const high = c.y < line + slack;
+    if (high && can('hammer')) offer('hammer', score.palm, h);
+    else {
+      offer('cranes', score.palm, h);
+      if (score.palm < MIN_CONF) offer('cranes', score.cradle, h, true);
     }
-    if (score.crossed >= MIN_CONF) {
-      const tipped = shape.tilt > KATON_TILT;
-      // With only one of the two techniques equipped, either angle casts it.
-      const id = tipped ? (can('katon') ? 'katon' : 'void') : can('void') ? 'void' : 'katon';
-      offer(id, score.crossed, h);
-    }
-    offer('chidori', score.peace, h);
-    offer('purple', score.snap, h);
-    offer('blackflash', score.fist, h);
+    // With only one of the two techniques equipped, either angle casts it.
+    const tipped = shape.tilt > KOI_TILT + (ctx.current === 'eclipse' ? 6 : ctx.current === 'koi' ? -6 : 0);
+    offer(tipped ? (can('koi') ? 'koi' : 'eclipse') : can('eclipse') ? 'eclipse' : 'koi', score.crossed, h);
+    offer('needle', score.peace, h);
+    offer('bell', score.snap, h);
+    offer('inkbreak', score.fist, h);
+    offer('stag', score.horns, h);
+    offer('lantern', score.shaka, h);
+    offer('spire', score.point, h);
+    offer('kites', score.three, h);
+    offer('rivets', score.gun, h);
+    offer('guard', score.thumb, h);
   }
-  return best;
+  if (!best) return null;
+  const { powerId, conf, handIds, loose } = best as SignMatch;
+  return { powerId, conf, handIds, loose };
 }
 
-/** True when a raised hand is held beside the eye, like a scouter. */
-export function isScouterPose(hands: Hand[], face: Face | null): Hand | null {
+/** True when a raised hand is held beside the eye. */
+export function isGaugePose(hands: Hand[], face: Face | null): Hand | null {
   if (!face) return null;
   for (const h of hands) {
     for (const eye of [face.left, face.right]) {

@@ -32,11 +32,11 @@ export function BattleHud({ session, view }: { session: CastSession; view: View 
               <div role="meter" aria-label={`${names[side]} energy`} aria-valuenow={Math.round(b.energy[side])} aria-valuemin={0} aria-valuemax={100} className={`flex gap-1 ${side ? 'flex-row-reverse' : ''}`}>
                 {[0, 1, 2, 3, 4].map((i) => (
                   <span key={i} className="skew-bar relative h-2.5 w-4 sm:w-7 overflow-hidden bg-ink/80 outline outline-1 outline-white/30">
-                    <span className={`absolute inset-0 bg-dbz ${side ? 'origin-right' : 'origin-left'}`} style={{ transform: `scaleX(${Math.min(1, Math.max(0, (b.energy[side] - i * 20) / 20))})` }} />
+                    <span className={`absolute inset-0 bg-forge ${side ? 'origin-right' : 'origin-left'}`} style={{ transform: `scaleX(${Math.min(1, Math.max(0, (b.energy[side] - i * 20) / 20))})` }} />
                   </span>
                 ))}
               </div>
-              {b.buff[side] && <span className="readout rounded-full bg-dbz px-2 font-semibold text-ink">×1.4</span>}
+              {b.buff[side] && <span className="readout rounded-full bg-forge px-2 font-semibold text-ink">×1.4</span>}
             </div>
             <SealStrip seals={view.seals[side]} pack={view.pack} compact align={side ? 'end' : 'start'} />
           </div>
@@ -65,7 +65,7 @@ export function BattleHud({ session, view }: { session: CastSession; view: View 
             </p>
             {b.winner !== null && <p className="readout -mt-3 text-[13px] text-bone">DOMAIN MASTER</p>}
             <div className="flex flex-wrap justify-center gap-3">
-              <Magnetic onClick={() => session.rematch()} className="h-14 rounded-full bg-dbz px-8 text-lg font-bold text-ink">Rematch</Magnetic>
+              <Magnetic onClick={() => session.rematch()} className="h-14 rounded-full bg-forge px-8 text-lg font-bold text-ink">Rematch</Magnetic>
               {view.offer && <Magnetic onClick={() => session.openOffer()} className="h-14 rounded-full bg-bone px-6 font-semibold text-ink">See the manga panel</Magnetic>}
             </div>
           </motion.div>
