@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMBOS, POWERS, RULES } from '../src/data/presets';
 import { BattleEngine, energyCost, TRAVEL, type Attack, type BattleEvent } from '../src/engine/battleEngine';
 import { matchesChant } from '../src/engine/chant';
+import { comboTip, SIGN_GUIDE } from '../src/data/guide';
 import { Dummy, DUMMY_HP } from '../src/engine/dummy';
 import { LESSONS, Trainer } from '../src/engine/trainer';
 import { ChargeTracker, ComboEngine, OverdriveTracker } from '../src/engine/comboEngine';
@@ -262,5 +263,15 @@ describe('the practice dummy', () => {
     expect(d.hit({ damage: 10, dir: 1, big: false }).damage).toBe(0);
     for (let i = 0; i < 40; i++) d.update(0.1);
     expect([d.standing, d.hp]).toEqual([true, DUMMY_HP]);
+  });
+});
+
+describe('the how-to-cast guide', () => {
+  it('covers every sign and every combo', () => {
+    for (const p of POWERS) {
+      expect(SIGN_GUIDE[p.id].steps.length, p.id).toBeGreaterThanOrEqual(3);
+      expect(SIGN_GUIDE[p.id].mistakes.length, p.id).toBeGreaterThanOrEqual(2);
+    }
+    for (const c of COMBOS) expect(comboTip(c.id), c.id).not.toBe('');
   });
 });

@@ -14,7 +14,7 @@
 
 </div>
 
-Aura Caster reads your hands through the webcam and draws anime techniques over the live picture. Cross two fingers and a domain opens behind you. Cup your hands and push, and a beam leaves them. There is a two-player arena, a trainer for signs you invent, and an exporter that turns any moment into a manga page.
+Aura Caster reads your hands through the webcam and draws anime techniques over the live picture. Cross two fingers and a moonless night opens behind you. Cup your hands and push, and a river of stars leaves them. Fifteen signs chain into 28 combos, a straw dummy takes the hits while you learn, and a friend can stand beside you and fight back.
 
 Everything runs in the browser. There is no server and no account.
 
@@ -26,61 +26,116 @@ The main page opens each mode in its own window.
 
 | Mode | What it does |
 | --- | --- |
-| **Free Cast** | All nine signs, the ultimates, Chant Boost and music |
+| **Free Cast** | Every sign and combo, Chant Boost and music. Bring out the dummy if you want a target |
+| **Training Hall** | Nine short lessons that watch your hands and tell you what to change |
 | **Versus Arena** | Two players on one webcam, or you against the computer |
-| **Sign Dojo** | Record your own sign, give it a power, build your own ultimate |
-| **Aura Scouter** | Hold a hand beside your eye to read your aura level |
+| **Sign Dojo** | Record your own sign, give it a power, build your own combo |
+| **Aura Gauge** | Hold a hand beside your eye to read your aura |
 
 No camera? Every mode has a **demo mode**. Its drawn hands go through the same sign reader as real ones. Only recording a new sign needs a camera.
 
 <img src="docs/media/versus.webp" alt="A versus round: a beam clash in the middle of the screen, then a K.O." width="100%">
 
+## Learn it
+
+| Training Hall | How to cast |
+| :---: | :---: |
+| <img src="docs/media/mode-training.jpg" alt="A lesson card beside Moku the straw dummy, who is being hit by a burning koi"> | <img src="docs/media/guide.jpg" alt="The guide open over the camera, showing how to hold the Star Hammer sign"> |
+
+- **Lessons.** Start with an open palm, end by sparring with **Moku**, a straw dummy that sways, falls apart and puts itself back together.
+- **The guide.** Press <kbd>H</kbd> or **Guide** at any time. Every sign has a picture, short steps, how long to hold and the usual mistakes. Every combo has its signs in order and one tip for the hardest change. **Practise this** turns any page into a lesson.
+- **Live tips.** When a sign is close but not locking, a card names the one thing to change, such as "Tuck your thumb in".
+
 ## The signs
 
-| | | |
-| :---: | :---: | :---: |
-| <img src="docs/media/void.webp" width="280" alt="Infinite Void"><br>**Infinite Void**<br>Cross middle finger over index, pointing up | <img src="docs/media/purple.webp" width="280" alt="Hollow Purple"><br>**Hollow Purple**<br>Touch thumb to middle finger | <img src="docs/media/blackflash.webp" width="280" alt="Black Flash"><br>**Black Flash**<br>Close one fist |
-| <img src="docs/media/rasengan.webp" width="280" alt="Rasengan"><br>**Rasengan**<br>Open palm to the camera | <img src="docs/media/chidori.webp" width="280" alt="Chidori"><br>**Chidori**<br>Peace sign | <img src="docs/media/katon.webp" width="280" alt="Katon"><br>**Katon: Fireball**<br>Crossed fingers, hand tipped sideways |
-| <img src="docs/media/kamehameha.webp" width="280" alt="Kamehameha"><br>**Kamehameha**<br>Cup both hands, then push apart | <img src="docs/media/spiritbomb.webp" width="280" alt="Spirit Bomb"><br>**Spirit Bomb**<br>Open palm above your head | <img src="docs/media/saiyan.webp" width="280" alt="Super Saiyan Aura"><br>**Super Saiyan Aura**<br>Clench both fists |
+### School of the Veil
 
-Infinite Void and Katon share the same crossed fingers. The angle of the hand decides which one you cast. With your face in the frame, Katon leaves your mouth. Without it, the fire starts at your fingertips.
+|  |  |  |
+| :---: | :---: | :---: |
+| <img src="docs/media/eclipse.webp" width="270" alt="Moonless Court"><br>**Moonless Court**<br>Cross your middle finger over your index finger, pointing up | <img src="docs/media/bell.webp" width="270" alt="Dusk Bell"><br>**Dusk Bell**<br>Touch your thumb to your middle finger, like a snap about to go off | <img src="docs/media/inkbreak.webp" width="270" alt="Ink Breaker"><br>**Ink Breaker**<br>Close one fist |
+| <img src="docs/media/stag.webp" width="270" alt="Night Stag"><br>**Night Stag**<br>Raise your index and little fingers, like horns | <img src="docs/media/lantern.webp" width="270" alt="Lantern Parade"><br>**Lantern Parade**<br>Stretch out your thumb and little finger, fold the rest |  |
+
+### School of the Gale
+
+|  |  |  |
+| :---: | :---: | :---: |
+| <img src="docs/media/cranes.webp" width="270" alt="Crane Squall"><br>**Crane Squall**<br>Hold an open palm to the camera | <img src="docs/media/needle.webp" width="270" alt="Sky Needle"><br>**Sky Needle**<br>Raise a peace sign, or two fingers held together | <img src="docs/media/river.webp" width="270" alt="Star River"><br>**Star River**<br>Cup two hands together to charge, then push them apart to fire |
+| <img src="docs/media/spire.webp" width="270" alt="Wind Spire"><br>**Wind Spire**<br>Point one finger straight up | <img src="docs/media/kites.webp" width="270" alt="Triple Kite"><br>**Triple Kite**<br>Raise your index, middle and ring fingers |  |
+
+### School of the Forge
+
+|  |  |  |
+| :---: | :---: | :---: |
+| <img src="docs/media/koi.webp" width="270" alt="Ember Koi"><br>**Ember Koi**<br>Cross index and middle finger, then tip the hand sideways | <img src="docs/media/hammer.webp" width="270" alt="Star Hammer"><br>**Star Hammer**<br>Raise an open palm above your head | <img src="docs/media/furnace.webp" width="270" alt="Furnace Heart"><br>**Furnace Heart**<br>Clench both fists |
+| <img src="docs/media/rivets.webp" width="270" alt="Rivet Shot"><br>**Rivet Shot**<br>Point with your index finger and stick your thumb out | <img src="docs/media/guard.webp" width="270" alt="Iron Guard"><br>**Iron Guard**<br>Give a thumbs up |  |
+
+Moonless Court and Ember Koi share the same crossed fingers. The angle of the hand decides which one you cast. Crane Squall and Star Hammer share the open palm, and the height decides.
 
 ### Hold, lock, cast
 
 1. **Raise your hand.** The sign being read lights up in the dock.
-2. **Hold it.** Energy winds into your hand while a brushed ring closes around it. It waits while your fingers are still moving, so passing through one sign on the way to another does not cast.
+2. **Hold it for about half a second.** Star Hammer takes a full second. The charge waits a moment while your fingers are still moving, so passing through one sign on the way to another does not cast.
 3. **The hit lands.** A drawn ink frame freezes for a beat, then the technique opens on your hand and follows it for as long as you hold the sign.
 
-Not locking? A small card names the closest sign and the one thing to change, such as "Tuck your thumb in".
+## The combos
 
-## The ultimates
+Lock a sign, let go, and start the next within four seconds. The strip above the dock shows where your chain can go. A sign you only pass through does not break the chain.
 
-Lock each seal within three seconds of the last.
+### School of the Veil
 
-| | Ultimate | Seals | Power |
-| :---: | --- | --- | :---: |
-| <img src="docs/media/u-overdrive.webp" width="300" alt="Unlimited Hollow Overdrive"> | **Unlimited Hollow Overdrive** | Black Flash → Hollow Purple → Infinite Void | 135 |
-| <img src="docs/media/u-shuriken.webp" width="300" alt="Rasenshuriken"> | **Rasenshuriken** | Rasengan → Chidori → Rasengan | 125 |
-| <img src="docs/media/u-final.webp" width="300" alt="Final Kamehameha"> | **Final Kamehameha** | Super Saiyan Aura → Kamehameha | 130 |
+|  |  |  |  |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/media/u-night.webp" width="210" alt="Endless Night"><br>**Endless Night**<br>Ink Breaker → Dusk Bell → Moonless Court<br><sub>Burst, power 135</sub> | <img src="docs/media/u-paper.webp" width="210" alt="Paper Moon"><br>**Paper Moon**<br>Lantern Parade → Moonless Court<br><sub>Drain, power 120</sub> | <img src="docs/media/u-hunt.webp" width="210" alt="Wild Hunt"><br>**Wild Hunt**<br>Night Stag → Ink Breaker → Night Stag<br><sub>Storm, power 125</sub> | <img src="docs/media/u-tide.webp" width="210" alt="Lantern Tide"><br>**Lantern Tide**<br>Night Stag → Lantern Parade<br><sub>Drain, power 120</sub> |
+| <img src="docs/media/u-toll.webp" width="210" alt="Midnight Toll"><br>**Midnight Toll**<br>Dusk Bell → Night Stag → Dusk Bell<br><sub>Chill, power 126</sub> | <img src="docs/media/u-inktide.webp" width="210" alt="Ink Tide"><br>**Ink Tide**<br>Ink Breaker → Lantern Parade → Dusk Bell<br><sub>Trap, power 128</sub> | <img src="docs/media/u-moonfall.webp" width="210" alt="Falling Moon"><br>**Falling Moon**<br>Moonless Court → Ink Breaker<br><sub>Burst, power 124</sub> | <img src="docs/media/u-screens.webp" width="210" alt="Paper Theatre"><br>**Paper Theatre**<br>Lantern Parade → Ink Breaker → Lantern Parade<br><sub>Trap, power 130</sub> |
+| <img src="docs/media/u-antlers.webp" width="210" alt="Storm Antlers"><br>**Storm Antlers**<br>Night Stag → Wind Spire → Star Hammer<br><sub>Swift, power 130</sub> | <img src="docs/media/u-dragon.webp" width="210" alt="Parade Dragon"><br>**Parade Dragon**<br>Lantern Parade → Triple Kite → Ember Koi<br><sub>Storm, power 134</sub> |  |  |
 
-There is one more chain. The app does not list it.
+### School of the Gale
+
+|  |  |  |  |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/media/u-cyclone.webp" width="210" alt="Thousand Crane Cyclone"><br>**Thousand Crane Cyclone**<br>Crane Squall → Sky Needle → Crane Squall<br><sub>Storm, power 125</sub> | <img src="docs/media/u-festival.webp" width="210" alt="Kite Festival"><br>**Kite Festival**<br>Triple Kite → Wind Spire → Crane Squall<br><sub>Storm, power 128</sub> | <img src="docs/media/u-loom.webp" width="210" alt="Sky Loom"><br>**Sky Loom**<br>Sky Needle → Wind Spire<br><sub>Swift, power 120</sub> | <img src="docs/media/u-typhoon.webp" width="210" alt="Twin Typhoon"><br>**Twin Typhoon**<br>Wind Spire → Triple Kite → Wind Spire<br><sub>Storm, power 127</sub> |
+| <img src="docs/media/u-wave.webp" width="210" alt="Breaking Wave"><br>**Breaking Wave**<br>Crane Squall → Star River<br><sub>Beam, power 122</sub> | <img src="docs/media/u-comet.webp" width="210" alt="Comet Thread"><br>**Comet Thread**<br>Triple Kite → Sky Needle<br><sub>Swift, power 120</sub> | <img src="docs/media/u-stars.webp" width="210" alt="Heron Constellation"><br>**Heron Constellation**<br>Sky Needle → Triple Kite → Star River<br><sub>Chill, power 132</sub> | <img src="docs/media/u-feathers.webp" width="210" alt="Feather Waltz"><br>**Feather Waltz**<br>Wind Spire → Crane Squall → Sky Needle<br><sub>Storm, power 126</sub> |
+
+### School of the Forge
+
+|  |  |  |  |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/media/u-molten.webp" width="210" alt="Molten River"><br>**Molten River**<br>Furnace Heart → Star River<br><sub>Beam, power 130</sub> | <img src="docs/media/u-ascend.webp" width="210" alt="Koi Ascending"><br>**Koi Ascending**<br>Ember Koi → Star River<br><sub>Burn, power 130</sub> | <img src="docs/media/u-anvils.webp" width="210" alt="Anvil Rain"><br>**Anvil Rain**<br>Rivet Shot → Iron Guard → Star Hammer<br><sub>Storm, power 135</sub> | <img src="docs/media/u-gears.webp" width="210" alt="Grinding Gears"><br>**Grinding Gears**<br>Star Hammer → Rivet Shot<br><sub>Storm, power 122</sub> |
+| <img src="docs/media/u-fortress.webp" width="210" alt="Iron Fortress"><br>**Iron Fortress**<br>Iron Guard → Furnace Heart<br><sub>Guard, power 120</sub> | <img src="docs/media/u-serpent.webp" width="210" alt="Cinder Serpent"><br>**Cinder Serpent**<br>Furnace Heart → Ember Koi → Furnace Heart<br><sub>Burn, power 128</sub> | <img src="docs/media/u-eruption.webp" width="210" alt="Forge Eruption"><br>**Forge Eruption**<br>Ember Koi → Star Hammer<br><sub>Burn, power 124</sub> | <img src="docs/media/u-fireworks.webp" width="210" alt="Night of Fireworks"><br>**Night of Fireworks**<br>Rivet Shot → Ember Koi → Rivet Shot<br><sub>Storm, power 126</sub> |
+| <img src="docs/media/u-colossus.webp" width="210" alt="Iron Colossus"><br>**Iron Colossus**<br>Star Hammer → Iron Guard → Furnace Heart<br><sub>Burst, power 138</sub> | <img src="docs/media/u-daynight.webp" width="210" alt="Day Meets Night"><br>**Day Meets Night**<br>Moonless Court → Ember Koi<br><sub>Beam, power 124</sub> |  |  |
+
+There is one more. The app does not list it.
+
+### Nine styles
+
+| Style | In a fight |
+| --- | --- |
+| **Burst** | One heavy blow |
+| **Storm** | Lands as a run of hits |
+| **Beam** | Pushes harder in a clash |
+| **Swift** | Arrives before most answers can |
+| **Trap** | Springs late and hits harder |
+| **Drain** | Gives you back some health |
+| **Burn** | Keeps burning after it lands |
+| **Chill** | Takes energy away and slows its return |
+| **Guard** | Hits, and shields you from the next blow |
 
 ## Versus rules
 
-- Casting costs energy, and energy refills on its own. Super Saiyan Aura is free: it refills faster for a while and makes your next hit 1.4 times stronger.
+- Casting costs energy, and energy refills on its own. Furnace Heart is free: it refills faster for a while and makes your next hit 1.4 times stronger. Iron Guard stops most of the next hit.
 - Answer an attack before it lands and the two techniques **clash**. Mash <kbd>A</kbd> (left) or <kbd>L</kbd> (right), or tap the on-screen buttons.
-- An early Infinite Void cancels Naruto and Dragon Ball attacks outright, apart from ultimates.
+- An early Moonless Court swallows attacks from the Gale and the Forge outright, apart from combos.
 - A round lasts 99 seconds or until a K.O.
 
-## Dojo, Scouter and manga panels
+## Dojo, gauge and manga panels
 
-| Sign Dojo | Aura Scouter |
+| Sign Dojo | Aura Gauge |
 | :---: | :---: |
-| <img src="docs/media/mode-dojo.jpg" alt="Building a custom ultimate in the Dojo"> | <img src="docs/media/mode-scouter.jpg" alt="The scouter glass breaking at over 9,000"> |
+| <img src="docs/media/mode-dojo.jpg" alt="Building a custom combo in the Dojo"> | <img src="docs/media/mode-gauge.jpg" alt="A brass dial measuring the caster's aura"> |
 
-- **Train a sign.** Hold it for 15 or more samples and tilt your hand a little as it records. Export your pack as JSON to share it.
+- **Train a sign.** Hold it for 15 or more samples and tilt your hand a little as it records. You can also retrain a built-in sign to fit your own hand. Export your pack as JSON to share it.
 - **Chant Boost.** Say the name of a technique as you cast it for 1.5 times the power.
-- **Music.** Three built-in loops or your own clip. The grid pulses on the beat, and three different techniques in a row push the tempo up.
+- **Music.** Built-in loops or your own clip. The grid pulses on the beat, and three different techniques in a row push the tempo up.
 
 | Black and white, wide | Color, story |
 | :---: | :---: |
@@ -91,6 +146,7 @@ There is one more chain. The app does not list it.
 | Key | Action |
 | --- | --- |
 | <kbd>1</kbd> to <kbd>9</kbd> | Cast a technique |
+| <kbd>H</kbd> | Open or close the guide |
 | <kbd>S</kbd> | Capture a manga panel |
 | <kbd>A</kbd> / <kbd>L</kbd> | Push the beam in a clash |
 | <kbd>Space</kbd> | Record samples in the Dojo |
@@ -100,7 +156,7 @@ There is one more chain. The app does not list it.
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # sign reader, combos, battle rules, packs
+npm test         # sign reader, moving hands, combos, battle rules, lessons, packs
 npm run build
 ```
 
@@ -117,14 +173,16 @@ webcam ─► MediaPipe hand + face landmarks ─► sign reader ─► charge �
 ```
 src/
 ├── pages/                Main page and webcam page
-├── components/landing/   Hero key visual, modes, signs, ultimates
-├── components/studio/    HUD, dock, Dojo, versus, manga modal
-├── data/                 Techniques, ultimates, balance
+├── components/landing/   Hero key visual, modes, signs, combos
+├── components/studio/    HUD, dock, guide, lessons, Dojo, versus, manga modal
+├── data/                 Techniques, combos, guide text, balance
 ├── engine/
 │   ├── handTracking.ts       Camera and MediaPipe
 │   ├── gestureClassifier.ts  Built-in signs, live tips and the k-NN trainer
+│   ├── signReader.ts         One player's hands over time: holds, chains, waves
 │   ├── comboEngine.ts        Charging, settling, seals, overdrive
 │   ├── battleEngine.ts       Health, energy, clashes, computer player
+│   ├── trainer.ts, dummy.ts  Lessons and Moku
 │   ├── vfxEngine.ts, vfx/    Effects, particles, impact frames
 │   ├── audioEngine.ts        Synthesized sounds and music
 │   ├── mangaExporter.ts      Ink filter and page layout
@@ -140,6 +198,6 @@ src/
 
 ## Credits
 
-A fan project, not affiliated with or endorsed by the owners of Jujutsu Kaisen, Naruto or Dragon Ball. Technique names belong to their creators and publishers. **Oboro**, **Hayate** and **Kaji** are original characters, drawn and animated in code. Hand and face models are from [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Lettering uses [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One) (SIL OFL).
+**Oboro**, **Hayate**, **Kaji** and **Moku**, the three schools and all their techniques are original to this project, drawn and animated in code. Hand and face models are from [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Lettering uses [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One) (SIL OFL).
 
 Code is under the [MIT license](LICENSE).

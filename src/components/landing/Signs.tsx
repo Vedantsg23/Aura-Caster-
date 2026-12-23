@@ -11,7 +11,7 @@ export function Signs() {
   const stage = useRef<HTMLDivElement>(null);
   return (
     <section id="signs" className="bg-bone px-4 py-24 text-ink sm:px-6 sm:py-32">
-      <h2 className="display mb-10 max-w-5xl text-[clamp(2.8rem,8vw,7.5rem)]">Fifteen signs to learn</h2>
+      <h2 className="display mb-10 text-balance text-[clamp(2.8rem,7.4vw,7.5rem)]">Fifteen signs to learn</h2>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-10">
         <div ref={stage} className="z-10 self-start max-lg:sticky max-lg:top-2 lg:sticky lg:top-6">
           <div className="relative text-ink">
