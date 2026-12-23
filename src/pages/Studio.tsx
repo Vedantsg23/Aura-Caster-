@@ -1,0 +1,129 @@
+/** The webcam page. One instance runs per window, in the mode named by the URL. */
+import { AnimatePresence } from 'framer-motion';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { BannerSlam } from '../components/studio/BannerSlam';
+import { BattleHud } from '../components/studio/BattleHud';
+import { DojoDrawer } from '../components/studio/DojoDrawer';
+import { FloatingDock } from '../components/studio/FloatingDock';
+import { MangaModal, OfferCard } from '../components/studio/MangaModal';
+import { PermissionGate } from '../components/studio/PermissionGate';
+import { SoundPanel } from '../components/studio/SoundPanel';
+import { Telemetry } from '../components/studio/Telemetry';
+import { TopBar } from '../components/studio/TopBar';
+import { Corners } from '../components/ui';
+import { POWERS } from '../data/presets';
+import { isMode, MODES } from '../data/modes';
+import { CastSession, type Mode } from '../engine/castSession';
+
+export default function Studio() {
+  const { mode } = useParams();
+  const [session, setSession] = useState<CastSession | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const demo = useRef<HTMLCanvasElement>(null);
+  const vfx = useRef<HTMLCanvasElement>(null);
+  const start = isMode(mode) ? mode : 'solo';
+
+  useEffect(() => {
+    const s = new CastSession(stage.current!, video.current!, demo.current!, vfx.current!, start);
+    setSession(s);
+    if (import.meta.env.DEV) (window as unknown as { aura: CastSession }).aura = s;
+    return () => s.dispose();
+    // The session outlives mode changes, which go through setMode instead.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-ink p-2 sm:p-3">
+      {session && <Bar session={session} />}
+      <div className="relative min-h-0 flex-1 text-white/60">
+        <div
+          ref={stage}
+          className="absolute inset-0 overflow-hidden border border-white/15 bg-coal will-change-transform"
+          onPointerMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            session?.setPointer((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+          }}
+        >
+          <video ref={video} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
+          <canvas ref={demo} className="absolute inset-0 h-full w-full object-cover" />
+          <div aria-hidden className="stage-grid absolute inset-0" />
+          <canvas ref={vfx} className="absolute inset-0 h-full w-full" />
+        </div>
+        <Corners />
+        {session && <Overlay session={session} />}
+      </div>
+    </div>
+  );
+}
+
+const useView = (s: CastSession) => useSyncExternalStore(s.subscribe, s.getView);
+
+function Bar({ session }: { session: CastSession }) {
+  const view = useView(session);
+  const go = useNavigate();
+  const switchMode = (m: Mode) => {
+    session.setMode(m);
+    go(`/cast/${m}`, { replace: true });
+  };
+  return <TopBar session={session} view={view} onMode={switchMode} />;
+}
+
+function Overlay({ session }: { session: CastSession }) {
+  const view = useView(session);
+  const [music, setMusic] = useState(false);
+  const roundOver = view.mode === 'versus' && (view.battle.phase === 'ko' || view.battle.phase === 'timeup');
+  const running = view.status === 'live' || view.status === 'demo';
+  const [dojo, setDojo] = useState(view.mode === 'dojo');
+
+  useEffect(() => setDojo(view.mode === 'dojo'), [view.mode]);
+  useEffect(() => {
+    document.title = `${MODES.find((m) => m.id === view.mode)!.name} // Aura Caster`;
+  }, [view.mode]);
+
+  useEffect(() => {
+    const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+    const down = (e: KeyboardEvent) => {
+      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      const v = session.getView();
+      if (k === 'a' && !e.repeat) session.tapClash(0);
+      else if (k === 'l' && !e.repeat) session.tapClash(1);
+      else if (k === 's' && !e.repeat && !v.panel) session.capturePanel();
+      else if (k === 'escape') session.closePanel();
+      else if (k === ' ' && v.mode === 'dojo') {
+        e.preventDefault();
+        if (!e.repeat) session.startCapture();
+      } else if (/^[1-9]$/.test(k) && !e.repeat) session.trigger(POWERS[Number(k) - 1].id);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === ' ') session.stopCapture();
+    };
+    addEventListener('keydown', down);
+    addEventListener('keyup', up);
+    return () => {
+      removeEventListener('keydown', down);
+      removeEventListener('keyup', up);
+    };
+  }, [session]);
+
+  if (!running) return <PermissionGate session={session} view={view} />;
+  return (
+    <>
+      <Telemetry view={view} />
+      {view.mode === 'versus' && <BattleHud session={session} view={view} />}
+      <BannerSlam banner={view.banner} />
+      <FloatingDock
+        session={session} view={view} shifted={dojo} musicOpen={music}
+        onMusic={() => setMusic((m) => !m)} onDojo={() => setDojo((d) => !d)}
+      />
+      <AnimatePresence>
+        {music && <SoundPanel key="music" session={session} view={view} onClose={() => setMusic(false)} />}
+        {dojo && <DojoDrawer key="dojo" session={session} view={view} onClose={() => setDojo(false)} />}
+        {view.offer && !view.panel && !(roundOver && !view.banner) && <OfferCard key="offer" session={session} snap={view.offer} shifted={dojo} />}
+        {view.panel && <MangaModal key="panel" session={session} snap={view.panel} />}
+      </AnimatePresence>
+    </>
+  );
+}
