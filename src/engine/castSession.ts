@@ -16,7 +16,7 @@ import { emptyPack, loadPack, mergePacks, parsePack, savePack, serialisePack, ty
 import type { Combo, Face, FranchiseFilter, Hand, Power, SignMatch } from './types';
 import { VfxEngine, type EyeView, type Scene } from './vfxEngine';
 import { KiCharge, type Anchor, type Effect } from './vfx/effects';
-import type { DemoStage } from '../three/DemoStage';
+import type { DemoStage } from '../heroes/DemoStage';
 
 export type Mode = 'solo' | 'versus' | 'dojo' | 'scouter';
 export type Status = 'idle' | 'loading' | 'live' | 'demo';
@@ -223,7 +223,7 @@ export class CastSession {
 
   private async loadStage() {
     if (this.stage) return;
-    const { DemoStage } = await import('../three/DemoStage');
+    const { DemoStage } = await import('../heroes/DemoStage');
     if (!this.disposed && !this.stage) this.stage = new DemoStage(this.demoCanvas);
   }
 
@@ -251,7 +251,6 @@ export class CastSession {
     this.tracker.close();
     this.chantEar.stop();
     this.audio.dispose();
-    this.stage?.dispose();
   }
 
   /** Test hook: advances the whole page by one frame without waiting for real time. */

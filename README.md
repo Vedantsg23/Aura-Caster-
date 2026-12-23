@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/hero.webp" alt="Three original anime fighters taking turns on a glowing pedestal above the Aura Caster wordmark" width="100%">
+<img src="docs/media/hero.webp" alt="Three original anime heroes throwing hand signs at the viewer in front of the Aura Caster wordmark" width="100%">
 
 # AURA CASTER
 
@@ -9,7 +9,6 @@
 ![React 19](https://img.shields.io/badge/React_19-0A0A0C?logo=react&logoColor=00E5FF)
 ![TypeScript](https://img.shields.io/badge/TypeScript-0A0A0C?logo=typescript&logoColor=38BDF8)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_4-0A0A0C?logo=tailwindcss&logoColor=00E5FF)
-![three.js](https://img.shields.io/badge/three.js-0A0A0C?logo=threedotjs&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0A0A0C?logo=google&logoColor=C6FF00)
 ![MIT](https://img.shields.io/badge/License-MIT-FFD600)
 
@@ -110,7 +109,7 @@ webcam ─► MediaPipe hand + face landmarks ─► sign reader ─► charge �
 ```
 src/
 ├── pages/                Main page and webcam page
-├── components/landing/   3D line-up, modes, signs, ultimates
+├── components/landing/   hero key visual, modes, signs, ultimates
 ├── components/studio/    HUD, dock, Dojo, versus, manga modal
 ├── data/                 Techniques, ultimates, balance
 ├── engine/
@@ -122,7 +121,7 @@ src/
 │   ├── audioEngine.ts        Synthesized sounds and music
 │   ├── mangaExporter.ts      Ink filter and page layout
 │   └── castSession.ts        Ties it all together
-└── three/                The fighters and demo stage
+└── heroes/               The illustrated heroes and the demo stage
 ```
 
 ## Privacy
@@ -133,6 +132,6 @@ src/
 
 ## Credits
 
-A fan project, not affiliated with or endorsed by the owners of Jujutsu Kaisen, Naruto or Dragon Ball. Technique names belong to their creators and publishers. **Yoru**, **Rai** and **Gou** are original characters modeled in code. Hand and face models are from [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Lettering uses [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One) (SIL OFL).
+A fan project, not affiliated with or endorsed by the owners of Jujutsu Kaisen, Naruto or Dragon Ball. Technique names belong to their creators and publishers. **Oboro**, **Hayate** and **Kaji** are original characters modeled in code. Hand and face models are from [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Lettering uses [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One) (SIL OFL).
 
 Code is under the [MIT license](LICENSE).
