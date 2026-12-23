@@ -100,6 +100,12 @@ describe.each(Object.entries(CAMERAS))('moving hands on a %s camera', (_name, ca
   it('charges and lets go of the river', () => {
     for (const seed of SEEDS) expect(perform(['river'], cam, seed).waves).toBe(1);
   });
+  it('does not mistake the open hands that push a river out for another sign', () => {
+    for (const ids of [['river'], ['cranes', 'river']]) {
+      const clean = SEEDS.filter((seed) => perform(ids, cam, seed).seals.at(-1) === 'river');
+      expect(clean.length).toBeGreaterThanOrEqual(SEEDS.length - 1);
+    }
+  });
   it.each(COMBOS.map((c) => [c.id, c] as const))('chains %s', (_id, combo) => {
     const results = STYLES.flatMap((style) => SEEDS.map((seed) => perform(combo.sequence, cam, seed, style)));
     const good = results.filter((r) => r.ultimates.length === 1 && r.ultimates[0] === combo.id).length;

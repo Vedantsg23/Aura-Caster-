@@ -41,6 +41,10 @@ export class SignReader {
   private wave: { at: number; size: number; gap: number } | null = null;
   /** Until when open palms are ignored, because they just pushed a wave out. */
   private pushedUntil = 0;
+  /** When two cupped hands last let go. While both stay open after that, they are finishing, not casting. */
+  private partedAt = -Infinity;
+  /** When both hands were last in view. */
+  private pairAt = -Infinity;
 
   read(hands: Hand[], now: number, ctx: ReadContext): Reading {
     // A palm in front of the face hides it, so its last position is kept for a moment.
@@ -52,7 +56,10 @@ export class SignReader {
     const expect = this.combos.expected(now);
     if (ctx.hint) expect.add(ctx.hint);
     let match = ctx.quiet ? null : resolveSign(hands, { allowed: ctx.allowed, knn: ctx.knn, face: this.face?.face ?? null, expect, current: ch.sign });
-    if (now < this.pushedUntil && (match?.powerId === 'cranes' || match?.powerId === 'hammer')) match = null;
+    if (hands.length > 1) this.pairAt = now;
+    const palms = match?.powerId === 'cranes' || match?.powerId === 'hammer';
+    if (match && !palms) this.partedAt = -Infinity;
+    if (palms && (now < this.pushedUntil || (now - this.pairAt < 400 && now - this.partedAt < 3500))) match = null;
 
     const before = ch.sign;
     const hadFired = ch.fired;
@@ -62,6 +69,10 @@ export class SignReader {
       return base * (expect.has(id) ? RULES.chainHold : RULES.strangerHold);
     }, this.calm(match?.handIds ?? [], match?.powerId));
     const changed = ch.sign !== before;
+    if (hadFired && before === 'river' && changed) {
+      this.partedAt = now;
+      this.pushedUntil = Math.max(this.pushedUntil, now + 500);
+    }
     if (hadFired && changed) this.combos.release(now);
     else if (ch.fired) this.combos.hold(now);
     return { cast, changed, fire: this.updateWave(hands, now) };
@@ -115,6 +126,7 @@ export class SignReader {
     this.combos.clear();
     this.wave = null;
     this.pushedUntil = 0;
+    this.partedAt = -Infinity;
   }
 }
 

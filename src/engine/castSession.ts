@@ -552,8 +552,9 @@ export class CastSession {
       const reader = this.readers[side];
       const ch = reader.charge;
       const hands = this.handsOf(side);
-      // While recording a new sign, casting would only get in the way.
-      const quiet = scanning || this.view.capture.active;
+      // While recording a new sign, casting would only get in the way. Before the bell, a hold must not be
+      // used up, so that a sign held through the countdown goes off when the fight starts.
+      const quiet = scanning || this.view.capture.active || (this.view.mode === 'versus' && (this.battle.phase === 'ready' || this.battle.phase === 'intro'));
       const { cast, changed, fire } = reader.read(hands, now, {
         allowed: this.allowed, knn: this.knn, face: this.faceOf(side), quiet,
         hint: this.view.mode === 'training' && side === 0 ? this.trainer.target : null, chargeMs: (id) => this.powers.get(id)?.chargeMs ?? 350,
