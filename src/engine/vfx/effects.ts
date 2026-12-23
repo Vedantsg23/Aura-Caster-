@@ -715,7 +715,7 @@ export class SpiritBomb extends Effect {
   }
   front(c: Ctx, s: Stage) {
     const { x, y, R } = this.center(s);
-    const { main, accent, core } = this.o.palette;
+    const { main, core } = this.o.palette;
     c.save();
     c.globalAlpha = this.a;
     glow(c, x, y, R * 2.4, main, 0.9);
