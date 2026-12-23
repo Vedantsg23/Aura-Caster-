@@ -1,5 +1,6 @@
 /** Saves trained signs and custom combos in localStorage, and packs them for sharing. */
 import type { TrainedSign } from './gestureClassifier';
+import { COMBOS, SCHOOLS, ULTIMATE_PRESETS } from '../data/presets';
 import type { Combo, Power } from './types';
 
 const KEY = 'aura-caster/dojo/v1';
@@ -44,8 +45,27 @@ const isPalette = (p: unknown) => {
   return !!q && isHex(q.main) && isHex(q.accent) && isHex(q.core);
 };
 const VFX = new Set(['orb', 'lightning', 'fire', 'ring', 'beam', 'aura']);
-const ULT_VFX = new Set(['overdrive', 'shuriken', 'finalbeam']);
-const FRANCHISE = new Set(['JJK', 'NARUTO', 'DBZ', 'CUSTOM']);
+const ULT_VFX = new Set<string>([...COMBOS.map((c) => c.vfx), ...ULTIMATE_PRESETS.map((u) => u.id)]);
+const SCHOOL = new Set(Object.keys(SCHOOLS));
+
+/** Packs saved by the first version used other ids. They still open. */
+const RENAMED: Record<string, string> = {
+  void: 'eclipse', purple: 'bell', blackflash: 'inkbreak', rasengan: 'cranes', chidori: 'needle', kamehameha: 'river', katon: 'koi', spiritbomb: 'hammer', saiyan: 'furnace',
+  overdrive: 'nightfall', shuriken: 'cyclone', finalbeam: 'molten',
+};
+const OLD_SCHOOL: Record<string, string> = { JJK: 'VEIL', NARUTO: 'GALE', DBZ: 'FORGE' };
+const rename = (id: string) => RENAMED[id] ?? id;
+function modernise(p: DojoPack) {
+  for (const x of [...p.powers, ...p.combos] as unknown as (Record<string, unknown> | null)[]) {
+    if (!x) continue;
+    if (typeof x.franchise === 'string') x.school = OLD_SCHOOL[x.franchise] ?? x.franchise;
+    delete x.franchise;
+    if (typeof x.vfx === 'string') x.vfx = rename(x.vfx);
+    if (x.type === 'VOID') x.type = 'NIGHT';
+    if (Array.isArray(x.sequence)) x.sequence = x.sequence.map((s) => (typeof s === 'string' ? rename(s) : s));
+  }
+  for (const s of p.signs) if (typeof s?.powerId === 'string') s.powerId = rename(s.powerId);
+}
 /** One hand has 20 landmarks and 20 bones, 3 values each. Two hands add a 2-value offset. */
 const FEATURE_LENGTH = { 1: 120, 2: 242 } as const;
 
@@ -60,8 +80,9 @@ export function parsePack(text: string): DojoPack {
   if (p?.format !== 'aura-caster-pack' || !Array.isArray(p.powers) || !Array.isArray(p.signs) || !Array.isArray(p.combos)) {
     throw new Error('That file is not an Aura Caster pack.');
   }
+  modernise(p);
   const powers = p.powers.filter(
-    (x) => isStr(x?.id) && isStr(x.name) && isStr(x.short) && VFX.has(x.vfx) && FRANCHISE.has(x.franchise) && isPalette(x.palette) && Number.isFinite(x.power),
+    (x) => isStr(x?.id) && isStr(x.name) && isStr(x.short) && VFX.has(x.vfx) && SCHOOL.has(x.school) && isPalette(x.palette) && Number.isFinite(x.power),
   );
   const signs = p.signs.filter((s) => {
     const len = FEATURE_LENGTH[s?.hands];
@@ -75,7 +96,7 @@ export function parsePack(text: string): DojoPack {
   });
   const combos = p.combos.filter(
     (c) =>
-      isStr(c?.id) && isStr(c.name) && isStr(c.short) && ULT_VFX.has(c.vfx) && FRANCHISE.has(c.franchise) && isPalette(c.palette) &&
+      isStr(c?.id) && isStr(c.name) && isStr(c.short) && ULT_VFX.has(c.vfx) && SCHOOL.has(c.school) && isPalette(c.palette) &&
       Number.isFinite(c.power) && Array.isArray(c.sequence) && c.sequence.length >= 2 && c.sequence.length <= 3 && c.sequence.every(isStr),
   );
   return {

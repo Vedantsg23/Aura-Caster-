@@ -4,7 +4,7 @@
  */
 import { TAU, easeOut, rgba, seeded } from '../engine/math';
 import { burst, lick, lightning, seal, swoosh, type Ctx, type V2 } from '../engine/vfx/draw';
-import { sphere } from '../engine/vfx/effects';
+import { flock, plates } from '../engine/vfx/shapes';
 import {
   INK, cel, crossedHand, disc, ear, face, fist, glow, hair, line, mirror, openHand, streamer, tube,
   type FaceStyle, type HairColors, type Lock,
@@ -248,7 +248,10 @@ function hayate(c: Ctx, { t, power, look, pose }: HeroFrame) {
     c.rotate(0.12);
     c.scale(1.16, 1.16);
     openHand(c, HAYATE_FACE);
-    sphere(c, 6, 6, 66 + power * 26 + Math.sin(t * 12) * 3, t, { main: '#00E5FF', accent: '#0A7BE0', core: '#ffffff' });
+    // Paper cranes circle the open palm.
+    const pal = { main: '#00E5FF', accent: '#0A7BE0', core: '#ffffff' };
+    glow(c, 0, 0, 150 + power * 60, '#00E5FF', 0.7);
+    for (const near of [false, true]) flock(c, 0, 0, 104 + power * 34, tt * 0.8, 11, 62, near, pal);
     c.restore();
   }
 }
@@ -399,20 +402,15 @@ export function drawAura(c: Ctx, id: HeroId, { t, power }: HeroFrame) {
       swoosh(c, 0, 300, r * power, from, sweep, 46, [dark, main, light][i % 3], { flat: 0.8, tilt: -0.2, grow: 0.08 });
     }
   } else if (id === 'kaji') {
-    for (const [fill, k] of [[INK, 1.06], [dark, 1], [main, 0.82], [light, 0.58]] as const) {
-      for (let i = 0; i < 23; i++) {
-        const rnd = seeded(i * 3 + 1);
-        const u = (i / 22) * 2 - 1;
-        const rise = (tt * (1 + rnd() * 0.8) + rnd()) % 1;
-        const len = (250 + rnd() * 270) * (0.55 + Math.sin(rise * Math.PI) * 0.7) * k * power;
-        const x = u * 330 * (0.4 + k * 0.6);
-        const y = 760 - Math.sqrt(1 - u * u) * 820 * k;
-        lick(c, x, y + len * 0.3, -Math.PI / 2 + u * 0.42, len, 150 * k, -u * 60 + Math.sin(tt * 9 + i) * 34, fill);
-      }
-      c.fillStyle = fill;
-      c.beginPath();
-      c.ellipse(0, 760, 340 * k, 830 * k, 0, 0, TAU);
-      c.fill();
+    // Hot iron plates circle the smith, with the forge glowing behind them and sparks going up.
+    const pal = { main, accent: dark, core: light };
+    glow(c, 0, 260, 820, main, 0.75);
+    for (const [r, n, dir] of [[560, 13, 1], [400, 9, -1]] as const) plates(c, 0, 240, r * easeOut(power), n, tt * 0.7 * dir, 0.55 + Math.sin(tt * 5) * 0.25, pal);
+    for (let i = 0; i < 46; i++) {
+      const rnd = seeded(i * 7 + 3);
+      const up = (t * (0.35 + rnd() * 0.5) + rnd()) % 1;
+      const x = (rnd() * 2 - 1) * 620 + Math.sin(t * 3 + i) * 24;
+      disc(c, x, 820 - up * 1250, (5 + rnd() * 9) * (1 - up) * power, i % 3 ? light : main);
     }
   } else {
     glow(c, 0, 200, 760, main, 0.7);

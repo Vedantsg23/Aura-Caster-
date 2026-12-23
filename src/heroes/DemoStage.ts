@@ -1,5 +1,5 @@
 /** Demo mode's stand-in for a webcam: a painted arena with one of the heroes in front of it. */
-import type { Face, Franchise } from '../engine/types';
+import type { Face, School } from '../engine/types';
 import { drawHero } from './draw';
 import { HEROES } from './roster';
 
@@ -17,10 +17,10 @@ class Portrait {
   constructor(first: number, private lookX: number) {
     this.current = first;
   }
-  draw(c: CanvasRenderingContext2D, x: number, t: number, franchise: Franchise | null) {
-    const i = HEROES.findIndex((h) => h.franchise === franchise);
+  draw(c: CanvasRenderingContext2D, x: number, t: number, school: School | null) {
+    const i = HEROES.findIndex((h) => h.school === school);
     if (i >= 0) this.current = i;
-    this.power += ((franchise ? 1 : 0.15) - this.power) * 0.08;
+    this.power += ((school ? 1 : 0.15) - this.power) * 0.08;
     c.save();
     c.translate(x, H * HEAD_Y);
     c.scale(K, K);
@@ -35,27 +35,34 @@ export class DemoStage {
   private rival = new Portrait(2, -0.8);
   private backdrop: { id: string; canvas: HTMLCanvasElement } | null = null;
   readonly rivalCanvas = document.createElement('canvas');
+  /** The hero alone, at the size of the demo frame. */
+  readonly figure = document.createElement('canvas');
 
   constructor(canvas: HTMLCanvasElement) {
     canvas.width = W;
     canvas.height = H;
     this.rivalCanvas.width = 900;
     this.rivalCanvas.height = H;
+    this.figure.width = W;
+    this.figure.height = H;
     this.ctx = canvas.getContext('2d')!;
   }
 
-  renderRival(t: number, franchise: Franchise | null) {
+  renderRival(t: number, school: School | null) {
     const c = this.rivalCanvas.getContext('2d')!;
     c.clearRect(0, 0, this.rivalCanvas.width, H);
-    this.rival.draw(c, this.rivalCanvas.width / 2, t + 1.7, franchise);
+    this.rival.draw(c, this.rivalCanvas.width / 2, t + 1.7, school);
   }
 
   /** `at` is where the hero stands, as a share of the frame width. */
-  render(t: number, at: number, franchise: Franchise | null) {
+  render(t: number, at: number, school: School | null) {
     const info = HEROES[this.hero.current];
     if (this.backdrop?.id !== info.id) this.backdrop = { id: info.id, canvas: paintBackdrop(info) };
     this.ctx.drawImage(this.backdrop.canvas, 0, 0);
-    this.hero.draw(this.ctx, W * at, t, franchise);
+    const f = this.figure.getContext('2d')!;
+    f.clearRect(0, 0, W, H);
+    this.hero.draw(f, W * at, t, school);
+    this.ctx.drawImage(this.figure, 0, 0);
   }
 
   /** The hero's head position, in the same units the face tracker uses. */

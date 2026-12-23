@@ -4,13 +4,13 @@ import { MODES } from '../../data/modes';
 import { Icon } from '../ui';
 import { modeLink } from './openMode';
 
-/** Four doors. The open one shows the mode itself. Each opens in its own window. */
+/** Five doors. The open one shows the mode itself. Each opens in its own window. */
 export function Modes() {
   const [open, setOpen] = useState(1);
   return (
     <section id="modes" className="bg-ink px-4 pb-24 pt-24 sm:px-6 sm:pt-32">
       <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
-        <h2 className="display text-[clamp(2.8rem,8vw,7.5rem)]">Four windows</h2>
+        <h2 className="display text-[clamp(2.8rem,8vw,7.5rem)]">Five windows</h2>
         <p className="max-w-xs text-lg leading-snug text-ash">Every mode opens in its own window. Keep the Dojo beside the Arena if you like.</p>
       </div>
       <div className="flex flex-col gap-2 lg:h-[600px] lg:flex-row">

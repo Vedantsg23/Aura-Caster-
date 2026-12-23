@@ -6,14 +6,16 @@ import { BannerSlam } from '../components/studio/BannerSlam';
 import { BattleHud } from '../components/studio/BattleHud';
 import { DojoDrawer } from '../components/studio/DojoDrawer';
 import { FloatingDock } from '../components/studio/FloatingDock';
+import { GuideDrawer, type GuidePage } from '../components/studio/GuideDrawer';
 import { MangaModal, OfferCard } from '../components/studio/MangaModal';
 import { PermissionGate } from '../components/studio/PermissionGate';
 import { SignCoach } from '../components/studio/SignCoach';
 import { SoundPanel } from '../components/studio/SoundPanel';
 import { Telemetry } from '../components/studio/Telemetry';
+import { TrainingPanel } from '../components/studio/TrainingPanel';
 import { TopBar } from '../components/studio/TopBar';
 import { Corners } from '../components/ui';
-import { POWERS } from '../data/presets';
+import { COMBOS, POWERS } from '../data/presets';
 import { isMode, MODES } from '../data/modes';
 import { CastSession, type Mode } from '../engine/castSession';
 
@@ -72,13 +74,37 @@ function Bar({ session }: { session: CastSession }) {
 }
 
 function Overlay({ session }: { session: CastSession }) {
+  const go = useNavigate();
   const view = useView(session);
   const [music, setMusic] = useState(false);
   const roundOver = view.mode === 'versus' && (view.battle.phase === 'ko' || view.battle.phase === 'timeup');
   const running = view.status === 'live' || view.status === 'demo';
   const [dojo, setDojo] = useState(view.mode === 'dojo');
+  const [guide, setGuide] = useState(false);
+  const [page, setPage] = useState<GuidePage>({ tab: 'signs', id: null });
+  /** The Dojo and the guide share the right edge, so only one is open. */
+  const toggleDojo = () => {
+    setGuide(false);
+    setDojo((d) => !d);
+  };
+  const toggleGuide = () => {
+    setDojo(false);
+    setGuide((g) => !g);
+  };
+  const practise = (id: string) => {
+    session.practise(id);
+    go('/cast/training', { replace: true });
+  };
+  const showHow = (id: string) => {
+    setPage({ tab: !id || COMBOS.some((c) => c.id === id) ? 'combos' : 'signs', id: id || null });
+    setDojo(false);
+    setGuide(true);
+  };
 
-  useEffect(() => setDojo(view.mode === 'dojo'), [view.mode]);
+  useEffect(() => {
+    setDojo(view.mode === 'dojo');
+    if (view.mode === 'dojo') setGuide(false);
+  }, [view.mode]);
   useEffect(() => {
     document.title = `${MODES.find((m) => m.id === view.mode)!.name} // Aura Caster`;
   }, [view.mode]);
@@ -92,7 +118,13 @@ function Overlay({ session }: { session: CastSession }) {
       if (k === 'a' && !e.repeat) session.tapClash(0);
       else if (k === 'l' && !e.repeat) session.tapClash(1);
       else if (k === 's' && !e.repeat && !v.panel) session.capturePanel();
-      else if (k === 'escape') session.closePanel();
+      else if (k === 'h' && !e.repeat) {
+        setDojo(false);
+        setGuide((g) => !g);
+      } else if (k === 'escape') {
+        if (v.panel) session.closePanel();
+        else setGuide(false);
+      }
       else if (k === ' ' && v.mode === 'dojo') {
         e.preventDefault();
         if (!e.repeat) session.startCapture();
@@ -113,17 +145,25 @@ function Overlay({ session }: { session: CastSession }) {
   return (
     <>
       <Telemetry view={view} />
+      {view.mode === 'training' && !music && <TrainingPanel session={session} view={view} onHelp={showHow} />}
       {view.mode === 'versus' && <BattleHud session={session} view={view} />}
-      {!music && !view.panel && <SignCoach view={view} />}
+      {!music && !view.panel && view.mode !== 'training' && <SignCoach view={view} />}
       <BannerSlam banner={view.banner} />
       <FloatingDock
-        session={session} view={view} shifted={dojo} musicOpen={music}
-        onMusic={() => setMusic((m) => !m)} onDojo={() => setDojo((d) => !d)}
+        session={session} view={view} shifted={dojo || guide} dojoOpen={dojo} guideOpen={guide} musicOpen={music}
+        onMusic={() => setMusic((m) => !m)} onDojo={toggleDojo} onGuide={toggleGuide}
       />
       <AnimatePresence>
         {music && <SoundPanel key="music" session={session} view={view} onClose={() => setMusic(false)} />}
         {dojo && <DojoDrawer key="dojo" session={session} view={view} onClose={() => setDojo(false)} />}
-        {view.offer && !view.panel && !(roundOver && !view.banner) && <OfferCard key="offer" session={session} snap={view.offer} shifted={dojo} />}
+        {guide && (
+          <GuideDrawer key="guide" page={page} onPage={setPage} onClose={() => setGuide(false)}
+            onPractise={(id) => {
+              setGuide(false);
+              practise(id);
+            }} />
+        )}
+        {view.offer && !view.panel && !(roundOver && !view.banner) && <OfferCard key="offer" session={session} snap={view.offer} shifted={dojo || guide} />}
         {view.panel && <MangaModal key="panel" session={session} snap={view.panel} />}
       </AnimatePresence>
     </>

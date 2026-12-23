@@ -4,13 +4,18 @@
  * It is driven by plain method calls once per animation frame and never touches React.
  */
 import type { Projectile } from './battleEngine';
-import { TRAVEL } from './battleEngine';
+import { drawDummy, drawDummyBar, type Dummy } from './dummy';
 import { HAND_BONES, palmCenter, palmSize } from './gestureClassifier';
 import { TAU, clamp, easeOut, easeOutBack, lerp, rand, rgba, seeded } from './math';
 import type { Face, Hand, Palette, Pt, VfxKind } from './types';
-import { beam, burst, disc, glow, inkText, lightning, polygon, ring, speedLines, swoosh, type Ctx, type V2 } from './vfx/draw';
-import { createEffect, sphere, type Anchor, type Effect, type ImpactKind, type Stage } from './vfx/effects';
+import { beam, burst, disc, glow, inkText, lick, lightning, ring, speedLines, swoosh, type Ctx, type V2 } from './vfx/draw';
+import type { Anchor, Effect, ImpactKind, Stage } from './vfx/effect';
+import { createEffect } from './vfx/effects';
 import { Particles } from './vfx/particles';
+import { crane, crescent, gem, hammer, kite, koi, lantern, needle, petalRing, rivet, splat, stag } from './vfx/shapes';
+
+/** Top of the aura gauge's scale. Strong readings go past it. */
+export const DIAL_MAX = 800;
 
 export interface ChargeView {
   /** Hand ids that form the sign. */
@@ -20,11 +25,11 @@ export interface ChargeView {
 }
 export interface EyeView {
   face: Face;
-  style: 'six' | 'tomoe' | 'ki' | 'custom';
+  style: 'moon' | 'feather' | 'ember' | 'custom';
   color: string;
   strength: number;
 }
-export interface ScouterView {
+export interface GaugeView {
   hand: Hand;
   face: Face;
   level: number;
@@ -41,13 +46,17 @@ export interface Scene {
   faces: Face[];
   charges: ChargeView[];
   eyes: EyeView[];
-  scouter: ScouterView | null;
+  gauge: GaugeView | null;
   battle: BattleView | null;
   skeleton: boolean;
   /** The computer opponent, drawn on the right side of the arena. */
   rival: { canvas: HTMLCanvasElement; x: number; hurt: number } | null;
+  /** The practice dummy. `x` is its place across the frame. */
+  dummy: { state: Dummy; x: number } | null;
   /** Draws synthetic hands as solid cartoon hands, for demo mode. */
   puppetHands: boolean;
+  /** Demo mode's hero on a clear background, so effects can pass behind the exact outline. */
+  figure: HTMLCanvasElement | null;
 }
 
 interface Pulse extends V2 { color: string; size: number; t: number }
@@ -150,8 +159,6 @@ export class VfxEngine implements Stage {
     if (face) {
       const t = this.px(face.top);
       const f = this.px(face.center);
-      const chin = this.px(face.chin);
-      a.mouth = { x: lerp(f.x, chin.x, 0.5), y: lerp(f.y, chin.y, 0.5) };
       a.body = { x: f.x, top: t.y - this.len(face.height) * 0.12, head: this.len(face.height) * 1.12, hasFace: true };
     }
     return a;
@@ -180,7 +187,7 @@ export class VfxEngine implements Stage {
     this.slowLeft = seconds;
   }
   damage(x: number, y: number, amount: number, color: string, big = false) {
-    this.texts.push({ x, y, text: `-${amount}`, color, t: 0, big });
+    this.texts.push({ x, y, text: amount < 0 ? `+${-amount}` : `-${amount}`, color, t: 0, big });
   }
   title(kanji: string, name: string, palette: Palette, side: 1 | -1, boosted: boolean, life = 1.25) {
     this.titles = this.titles.filter((t) => t.side !== side);
@@ -247,6 +254,7 @@ export class VfxEngine implements Stage {
     if (fullFrame) this.drawSource(ctx, w, h);
 
     if (scene.rival) this.drawRival(ctx, scene.rival);
+    if (scene.dummy) this.drawDummy(ctx, scene.dummy);
     if (!this.clean && this.dimNow > 0.01) this.drawDim(ctx);
     this.drawBackLayer(ctx, scene);
     if (scene.puppetHands) this.drawPuppets(ctx, scene.hands);
@@ -257,7 +265,7 @@ export class VfxEngine implements Stage {
     if (this.clean) return;
     if (scene.skeleton) this.drawSkeleton(ctx, scene.hands);
     for (const c of scene.charges) this.drawCharge(ctx, c, scene.hands);
-    if (scene.scouter) this.drawScouter(ctx, scene.scouter);
+    if (scene.gauge) this.drawGauge(ctx, scene.gauge);
     this.drawPulses(ctx, dt);
     this.drawTitles(ctx, dt);
     this.drawTexts(ctx, dt);
@@ -280,8 +288,9 @@ export class VfxEngine implements Stage {
     const photo = layer();
     this.drawSource(photo.getContext('2d')!, this.w, this.h);
     if (scene.rival) this.drawRival(photo.getContext('2d')!, scene.rival);
+    if (scene.dummy) this.drawDummy(photo.getContext('2d')!, scene.dummy);
     this.clean = true;
-    this.frame(0, { ...scene, rival: null });
+    this.frame(0, { ...scene, rival: null, dummy: null });
     this.clean = false;
     const vfx = layer();
     vfx.getContext('2d')!.drawImage(this.canvas, 0, 0);
@@ -296,6 +305,18 @@ export class VfxEngine implements Stage {
     ctx.translate(this.w * r.x + jolt, this.h - hh);
     ctx.drawImage(r.canvas, -ww / 2, 0, ww, hh);
     ctx.restore();
+  }
+
+  /** Size of the dummy, which has to fit narrow phone screens too. */
+  dummyBox(x: number) {
+    const H = Math.min(this.h * 0.56, this.w * 0.62);
+    // The dock covers the bottom edge of the picture.
+    return { x: this.w * x, ground: this.h * 0.8, H, chest: this.h * 0.8 - H * 0.55 };
+  }
+  private drawDummy(ctx: Ctx, d: NonNullable<Scene['dummy']>) {
+    const b = this.dummyBox(d.x);
+    drawDummy(ctx, d.state, b.x, b.ground, b.H);
+    if (!this.clean) drawDummyBar(ctx, d.state, b.x, b.ground - b.H * 1.17, b.H * 0.52);
   }
 
   private drawDim(ctx: Ctx) {
@@ -320,10 +341,15 @@ export class VfxEngine implements Stage {
     // Two passes with different widths give the mask a soft edge.
     for (const [grow, alpha] of [[1.22, 0.4], [1, 0.75]] as const) {
       b.globalAlpha = alpha;
-      for (const f of scene.faces) this.maskBody(b, f, grow);
+      if (!scene.figure) for (const f of scene.faces) this.maskBody(b, f, grow);
       for (const hand of scene.hands) this.maskHand(b, hand, grow);
     }
     b.globalAlpha = 1;
+    if (scene.figure) {
+      const { width, height } = scene.figure;
+      const s = Math.max(this.w / width, this.h / height);
+      b.drawImage(scene.figure, (this.w - width * s) / 2, (this.h - height * s) / 2, width * s, height * s);
+    }
     ctx.drawImage(this.backLayer, 0, 0, this.w, this.h);
   }
   private maskBody(b: Ctx, f: Face, grow: number) {
@@ -499,82 +525,199 @@ export class VfxEngine implements Stage {
     for (const eye of [v.face.left, v.face.right]) {
       const p = this.px(eye);
       glow(ctx, p.x, p.y, r * 5, v.color, 0.9);
-      if (v.style === 'tomoe') {
-        disc(ctx, p.x, p.y, r, '#0A0A0C');
-        disc(ctx, p.x, p.y, r * 0.9, '#E1062C');
-        ring(ctx, p.x, p.y, r * 0.55, r * 0.08, '#0A0A0C');
-        disc(ctx, p.x, p.y, r * 0.24, '#0A0A0C');
+      const out = eye.x < v.face.center.x ? -1 : 1;
+      if (v.style === 'moon') {
+        disc(ctx, p.x, p.y, r * 1.12, '#0A0A0C');
+        crescent(ctx, p.x, p.y, r, 0.72, this.time * 0.8, '#ffffff', v.color, '#150A3A');
+        petalRing(ctx, p.x, p.y, r * 1.7, r * 0.16, v.color, 8, this.time * 1.5);
+      } else if (v.style === 'feather') {
+        disc(ctx, p.x, p.y, r * 0.9, '#ffffff');
+        disc(ctx, p.x, p.y, r * 0.55, v.color);
+        // Three quills of wind sweep back from the corner of the eye.
         for (let i = 0; i < 3; i++) {
-          const a = this.time * 5 + (i / 3) * TAU;
-          disc(ctx, p.x + Math.cos(a) * r * 0.55, p.y + Math.sin(a) * r * 0.55, r * 0.17, '#0A0A0C');
-          ctx.strokeStyle = '#0A0A0C';
-          ctx.lineWidth = r * 0.12;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, r * 0.62, a, a + 0.55);
-          ctx.stroke();
+          const a = (out > 0 ? 0 : Math.PI) + out * (-0.75 + i * 0.42);
+          needle(ctx, p.x + Math.cos(a) * r * 1.5, p.y + Math.sin(a) * r * 1.5, r * (3.4 - i * 0.5 + 0.3 * Math.sin(this.time * 12 + i)), r * 0.7, a, { main: v.color, accent: '#0A6FBF', core: '#ffffff' });
         }
+      } else if (v.style === 'ember') {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        for (const [g, fill] of [[1.45, '#0A0A0C'], [1.15, v.color], [0.62, '#FFF3B0']] as const) {
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          ctx.moveTo(-r * 1.5 * g, 0);
+          ctx.quadraticCurveTo(0, -r * 1.05 * g, r * 1.5 * g, 0);
+          ctx.quadraticCurveTo(0, r * 1.05 * g, -r * 1.5 * g, 0);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#0A0A0C';
+        ctx.fillRect(-r * 0.12, -r * 0.6, r * 0.24, r * 1.2);
+        ctx.restore();
+        for (let i = 0; i < 3; i++) lick(ctx, p.x + (i - 1) * r, p.y - r * 0.6, -Math.PI / 2 + out * 0.3, r * (2.2 + 0.7 * Math.sin(this.time * 15 + i * 2)), r * 0.9, out * r * 0.5, i % 2 ? '#FFD600' : v.color);
+        continue;
       } else {
         disc(ctx, p.x, p.y, r * 0.95, rgba(v.color, 0.85));
         disc(ctx, p.x, p.y, r * 0.6, '#ffffff');
         disc(ctx, p.x, p.y, r * 0.22, '#0A0A0C');
         ring(ctx, p.x, p.y, r * 1.35, 1.6, '#ffffff');
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.6;
-        polygon(ctx, p.x, p.y, r * 1.35, 6, this.time * 2, 2);
-        ctx.stroke();
       }
       const seed = Math.floor(this.time * 14);
-      const out = eye.x < v.face.center.x ? -1 : 1;
       lightning(ctx, p, { x: p.x + out * r * 7, y: p.y - r * 2.4 }, { spread: r * 1.3, width: 1.8, color: v.color, seed: seed + out + 3, branches: 1 });
     }
     ctx.restore();
   }
 
-  private drawScouter(ctx: Ctx, s: ScouterView) {
-    const green = '#3DFFB0';
+  /** A brass dial that hangs beside the head. The needle climbs, shakes, and can leave the scale. */
+  private drawGauge(ctx: Ctx, s: GaugeView) {
     const { w, h } = this;
-    const eye = this.px(Math.abs(s.hand.pts[8].x - s.face.left.x) < Math.abs(s.hand.pts[8].x - s.face.right.x) ? s.face.left : s.face.right);
-    const R = this.len(s.face.width) * 0.34;
-    const f = Math.max(10, h * 0.016);
-    ctx.save();
-    // Tinted lens over the eye.
-    ctx.fillStyle = rgba(green, 0.22);
-    ctx.strokeStyle = green;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(eye.x - R, eye.y - R * 0.72, R * 2, R * 1.44, R * 0.3);
-    ctx.fill();
-    ctx.stroke();
-    ring(ctx, eye.x, eye.y, R * (0.5 + 0.05 * Math.sin(this.time * 8)), 2, green);
-    ctx.setLineDash([6, 6]);
-    ring(ctx, eye.x, eye.y, R * 1.5, 1.5, rgba(green, 0.8));
-    ctx.setLineDash([]);
-    // Full-frame target reticle with a sweeping scan line.
     const c = this.px(s.face.center);
-    const q = this.len(s.face.height) * lerp(1.7, 1.05, easeOut(s.t / 1.6));
-    ctx.lineWidth = 2.5;
+    const fw = this.len(s.face.width);
+    const R = Math.min(h * 0.21, w * 0.2);
+    const right = c.x < w * 0.52;
+    const x = clamp(c.x + (right ? 1 : -1) * (fw * 0.75 + R * 1.25), R * 1.2, w - R * 1.2);
+    const y = clamp(c.y - R * 0.1, R * 1.4, h * 0.6);
+    const pop = easeOutBack(s.t / 0.3);
+    const k = s.level / DIAL_MAX;
+    const over = k > 1;
+    const ink = '#0A0A0C';
+    ctx.save();
+    // Petals of light open around the face while it listens.
+    for (let i = 0; i < 3; i++) {
+      const u = (this.time * 0.7 + i / 3) % 1;
+      petalRing(ctx, c.x, c.y, fw * lerp(1.5, 0.75, u), fw * 0.035 * u, s.locked ? '#FFD600' : '#FF9100', 14, i + this.time * 0.4);
+    }
+    // A cord ties the dial to the raised hand.
+    const from = this.px(s.hand.pts[8]);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = R * 0.07;
     ctx.beginPath();
-    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      ctx.moveTo(c.x + sx * q, c.y + sy * q * 0.62);
-      ctx.lineTo(c.x + sx * q, c.y + sy * q);
-      ctx.lineTo(c.x + sx * q * 0.62, c.y + sy * q);
-    }
+    ctx.moveTo(from.x, from.y);
+    ctx.quadraticCurveTo((from.x + x) / 2, Math.max(from.y, y) + R * 0.8, x, y + R * 0.9);
     ctx.stroke();
-    if (!s.locked) {
-      const y = c.y - q + ((this.time * 0.9) % 1) * q * 2;
-      ctx.fillStyle = rgba(green, 0.5);
-      ctx.fillRect(c.x - q, y, q * 2, 2);
-      ctx.fillStyle = rgba(green, 0.08);
-      ctx.fillRect(c.x - q, y - q * 0.3, q * 2, q * 0.3);
+    ctx.strokeStyle = '#C8324B';
+    ctx.lineWidth = R * 0.035;
+    ctx.stroke();
+
+    ctx.translate(x, y);
+    ctx.scale(pop, pop);
+    if (over) ctx.rotate(Math.sin(this.time * 60) * 0.02);
+    glow(ctx, 0, 0, R * 2.4, over ? '#FF3D00' : '#FFB300', 0.35 + clamp(k) * 0.6);
+    disc(ctx, 0, 0, R * 1.14, ink);
+    disc(ctx, 0, 0, R * 1.07, '#C98A2B');
+    disc(ctx, 0, 0, R * 0.97, ink);
+    disc(ctx, 0, 0, R * 0.93, '#FFF4DC');
+    const at = (v: number) => Math.PI * 0.8 + clamp(v, 0, 1.16) * Math.PI * 1.4;
+    // The scale runs from straw to red.
+    for (const [a, b, color] of [[0, 0.45, '#8BC34A'], [0.45, 0.78, '#FFB300'], [0.78, 1, '#E53935']] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = R * 0.12;
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.78, at(a), at(b));
+      ctx.stroke();
     }
-    ctx.font = `600 ${f}px "JetBrains Mono Variable", monospace`;
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const lx = Math.min(c.x + q + 14, w - f * 13);
-    ctx.fillStyle = green;
-    ['AURA SCAN', s.locked ? 'LOCKED' : 'READING…', 'LEVEL'].forEach((line, i) => ctx.fillText(line, lx, c.y - q + f + i * f * 1.5));
+    ctx.font = `700 ${Math.max(8, R * 0.1)}px "JetBrains Mono Variable", monospace`;
+    for (let i = 0; i <= 16; i++) {
+      const a = at(i / 16);
+      const long = i % 4 === 0;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = R * (long ? 0.035 : 0.018);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * R * 0.86, Math.sin(a) * R * 0.86);
+      ctx.lineTo(Math.cos(a) * R * (long ? 0.68 : 0.76), Math.sin(a) * R * (long ? 0.68 : 0.76));
+      ctx.stroke();
+      ctx.fillStyle = ink;
+      if (long) ctx.fillText(String((i / 16) * DIAL_MAX), Math.cos(a) * R * 0.54, Math.sin(a) * R * 0.54);
+    }
+    const shake = s.locked ? (over ? 0.03 : 0.004) : 0.02;
+    const a = at(k) + Math.sin(this.time * 47) * shake;
+    for (const [grow, fill] of [[1.7, ink], [1, '#C8324B']] as const) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * R * (0.8 + (grow - 1) * 0.05), Math.sin(a) * R * (0.8 + (grow - 1) * 0.05));
+      ctx.lineTo(Math.cos(a + 1.57) * R * 0.045 * grow, Math.sin(a + 1.57) * R * 0.045 * grow);
+      ctx.lineTo(-Math.cos(a) * R * 0.2, -Math.sin(a) * R * 0.2);
+      ctx.lineTo(Math.cos(a - 1.57) * R * 0.045 * grow, Math.sin(a - 1.57) * R * 0.045 * grow);
+      ctx.fill();
+    }
+    disc(ctx, 0, 0, R * 0.09, ink);
+    disc(ctx, 0, 0, R * 0.055, '#C98A2B');
+    if (over && s.locked) {
+      // The glass gives way.
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = R * 0.02;
+      for (let i = 0; i < 7; i++) {
+        const rnd = seeded(i + 21);
+        const b = at(1.05) + (rnd() - 0.5) * 2.6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(at(1.05)) * R * 0.8, Math.sin(at(1.05)) * R * 0.8);
+        ctx.lineTo(Math.cos(b) * R * rnd() * 0.6, Math.sin(b) * R * 0.5 * rnd());
+        ctx.lineTo(Math.cos(b) * R * 0.9, Math.sin(b) * R * 0.9);
+        ctx.stroke();
+      }
+    }
     ctx.textBaseline = 'alphabetic';
-    inkText(ctx, Math.round(s.level).toLocaleString('en-US'), lx, c.y - q + f * 8, f * (s.locked ? 3.6 : 2.6), s.locked ? '#FFD600' : green);
+    inkText(ctx, String(Math.round(s.level)), 0, R * 0.72, R * (s.locked ? 0.46 : 0.34), s.locked ? '#FFD600' : '#ffffff');
     ctx.restore();
+  }
+
+  /** What an attack looks like on its way across. */
+  private drawShot(ctx: Ctx, s: Projectile, x: number, y: number, r: number, a: number, from: V2) {
+    const t = this.time;
+    const pal = s.palette;
+    const dir = s.from === 0 ? 1 : -1;
+    switch (s.vfx) {
+      case 'cranes': case 'cyclone': case 'migration': case 'wave': case 'feathers':
+        for (let i = 0; i < 5; i++) crane(ctx, x - dir * r * (i % 3) * 1.3, y + (i - 2) * r * 0.7, r * 1.15, a, Math.sin(t * 16 + i * 2), '#ffffff', pal.main);
+        return;
+      case 'needle': case 'loom': case 'comet':
+        for (let i = -1; i <= 1; i++) needle(ctx, x - dir * Math.abs(i) * r * 1.6, y + i * r * 0.9, r * 6, r * 0.8, a, pal);
+        return;
+      case 'koi': case 'ascend': case 'serpent':
+        return koi(ctx, Array.from({ length: 23 }, (_, i) => ({ x: x - Math.cos(a) * i * r * 0.36, y: y - Math.sin(a) * i * r * 0.36 + Math.sin(t * 14 - i * 0.4) * r * 0.3 * (i / 14) })), r * 0.85, t, pal);
+      case 'inkbreak': case 'inktide':
+        for (let i = 3; i >= 0; i--) splat(ctx, x - dir * i * r * 1.1, y, r * (1.2 - i * 0.22), i + 3, i ? '#0A0A0C' : pal.main);
+        return;
+      case 'bell': case 'toll':
+        for (let i = 0; i < 3; i++) petalRing(ctx, x - dir * i * r * 1.1, y, r * (1.7 - i * 0.35), r * 0.3, i ? pal.main : pal.core, 10, t * 3 + i);
+        return;
+      case 'hammer': case 'anvils': case 'colossus':
+        return hammer(ctx, x, y, r * 1.9, t * 11 * dir, 1, pal);
+      case 'kites': case 'festival': case 'typhoon':
+        for (let i = -1; i <= 1; i++) kite(ctx, x - dir * Math.abs(i) * r * 1.5, y + i * r * 1.5, r * 1.4, a, t + i, pal);
+        return;
+      case 'stag': case 'hunt': case 'antlers':
+        return stag(ctx, x, y, r * 2.1, dir, t * 15, '#1D1140', pal.main);
+      case 'lantern': case 'tide': case 'papermoon': case 'dragon':
+        for (let i = 0; i < 4; i++) {
+          const q = { x: x - dir * i * r * 1.5, y: y + Math.sin(t * 6 + i * 1.5) * r * 0.9 };
+          glow(ctx, q.x, q.y, r * 3, pal.main, 0.7);
+          lantern(ctx, q.x, q.y, r * 0.95, Math.sin(t * 8 + i) * 0.3, pal);
+        }
+        return;
+      case 'rivets': case 'gears': case 'fireworks':
+        for (let i = 0; i < 6; i++) rivet(ctx, x - dir * i * r * 1.2, y + ((i * 7) % 5 - 2) * r * 0.45, r * 0.55, a, pal);
+        return;
+      case 'eclipse': case 'nightfall': case 'moonfall': case 'daynight': case 'stars': case 'screens':
+        glow(ctx, x, y, r * 4.5, pal.main, 1);
+        disc(ctx, x, y, r * 1.5, '#0A0A0C');
+        return crescent(ctx, x, y, r * 1.38, 0.7, t * 3, pal.core, pal.main, '#12062B');
+      case 'river': case 'molten': case 'beam':
+        beam(ctx, from.x, from.y, a, Math.hypot(x - from.x, y - from.y), r * 0.7, t, { outer: pal.main, mid: pal.accent, core: pal.core });
+        glow(ctx, x, y, r * 4, pal.main, 1);
+        return gem(ctx, x, y, r * 0.9, t * 3, pal);
+      case 'lightning':
+        lightning(ctx, { x: x - dir * r * 5, y }, { x, y }, { spread: r, width: 5, color: pal.main, seed: Math.floor(t * 20) + 1, branches: 4 });
+        return glow(ctx, x, y, r * 4, pal.main, 1);
+      case 'fire': case 'eruption': case 'spire': case 'fortress':
+        glow(ctx, x, y, r * 4, pal.main, 0.9);
+        for (let i = 0; i < 7; i++) lick(ctx, x, y, a + Math.PI + (i - 3) * 0.32, r * (3.4 - Math.abs(i - 3) * 0.5), r * 1.3, Math.sin(t * 16 + i) * r * 0.5, i % 2 ? pal.main : pal.accent);
+        disc(ctx, x, y, r * 1.02, '#0A0A0C');
+        return disc(ctx, x, y, r * 0.85, pal.core);
+      default:
+        glow(ctx, x, y, r * 3.5, pal.main, 0.9);
+        gem(ctx, x, y, r * 1.2, t * 3, pal);
+    }
   }
 
   private drawBattle(ctx: Ctx, b: BattleView) {
@@ -582,25 +725,17 @@ export class VfxEngine implements Stage {
     for (const s of b.shots) {
       const from = b.origin[s.from];
       const to = b.origin[s.from === 0 ? 1 : 0];
-      const k = clamp((s.age - 0.3) / (TRAVEL - 0.3));
+      const wait = Math.min(0.3, s.travel * 0.3);
+      const k = clamp((s.age - wait) / (s.travel - wait));
       if (k <= 0) continue;
       const dir = s.from === 0 ? 1 : -1;
       const e = k * k * (3 - 2 * k);
-      const x = lerp(from.x, to.x, e);
-      const y = lerp(from.y, to.y, e) - Math.sin(e * Math.PI) * h * 0.06;
-      const r = h * (s.ultimate ? 0.1 : 0.055) * Math.min(1.5, s.boost);
-      const pal = { main: s.color, accent: s.color, core: '#ffffff' };
-      if (s.type.startsWith('BEAM') || s.ultimate) {
-        beam(ctx, from.x, from.y, Math.atan2(y - from.y, x - from.x), Math.hypot(x - from.x, y - from.y), r * 0.7, this.time, { outer: s.color, mid: rgba('#ffffff', 0.6), core: '#ffffff' });
-      }
-      if (s.type === 'PIERCE' || s.type === 'STRIKE') {
-        lightning(ctx, { x: x - dir * w * 0.16, y }, { x, y }, { spread: r, width: 5, color: s.color, seed: Math.floor(this.time * 20) + 1, branches: 4 });
-        glow(ctx, x, y, r * 4, s.color, 1);
-        burst(ctx, x, y, r * 1.3, 9, Math.floor(this.time * 18), 0.45);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-      } else sphere(ctx, x, y, r, this.time * 1.5, pal);
-      if (Math.random() < 0.9) this.fx.add({ x, y, vx: -dir * rand(200, 700), vy: rand(-120, 120), color: s.color, shape: 'streak', size: r * 0.25, life: 0.4 });
+      const place = (v: number) => ({ x: lerp(from.x, to.x, v), y: lerp(from.y, to.y, v) - Math.sin(v * Math.PI) * h * 0.06 });
+      const p = place(e);
+      const q = place(Math.max(0, e - 0.03));
+      const r = h * (s.ultimate ? 0.062 : 0.038) * Math.min(1.5, s.boost);
+      this.drawShot(ctx, s, p.x, p.y, r, e > 0.03 ? Math.atan2(p.y - q.y, p.x - q.x) : dir > 0 ? 0 : Math.PI, from);
+      if (Math.random() < 0.9) this.fx.add({ x: p.x, y: p.y, vx: -dir * rand(200, 700), vy: rand(-120, 120), color: s.color, shape: 'streak', size: r * 0.3, life: 0.4 });
     }
     if (b.clash) {
       const c = b.clash;

@@ -4,3 +4,4 @@ public/wasm
 *.local
 .DS_Store
 .vercel
+*.tsbuildinfo
