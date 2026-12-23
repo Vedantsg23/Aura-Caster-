@@ -4,26 +4,30 @@
  */
 import { COMBOS, POWERS, RULES } from '../data/presets';
 import { AudioEngine, type TrackId } from './audioEngine';
-import { BattleEngine, CpuBrain, energyCost, type Attack, type BattleEvent, type Phase, type Side } from './battleEngine';
+import { BattleEngine, CpuBrain, energyCost, TRAVEL, type Projectile, type Attack, type BattleEvent, type Phase, type Side } from './battleEngine';
 import { ChantListener, matchesChant } from './chant';
-import { ChargeTracker, ComboEngine, OverdriveTracker, type SealState } from './comboEngine';
+import { OverdriveTracker, type SealState } from './comboEngine';
 import { DEMO_MOVES, moveDemoHand, newDemoHand, toHand, type DemoHandState, type DemoStep } from './demoHands';
-import { coachSign, features, isScouterPose, KnnClassifier, measure, palmCenter, palmSize, resolveSign, shapeSpeed, type Sample, type Shape } from './gestureClassifier';
+import { coachSign, features, isGaugePose, KnnClassifier, palmCenter, type Sample } from './gestureClassifier';
+import { Dummy } from './dummy';
 import { openCamera, Tracker, type CameraError } from './handTracking';
-import { clamp, lerp, pick, rand, smooth } from './math';
+import { clamp, lerp, pick, rand } from './math';
 import type { Snapshot } from './mangaExporter';
+import { SignReader } from './signReader';
+import { Trainer, type TrainEvent, type TrainingView } from './trainer';
 import { emptyPack, loadPack, mergePacks, parsePack, savePack, serialisePack, type DojoPack } from './storage';
-import type { Combo, Face, FranchiseFilter, Hand, Power, SignMatch } from './types';
-import { VfxEngine, type EyeView, type Scene } from './vfxEngine';
-import { KiCharge, type Anchor, type Effect } from './vfx/effects';
+import type { Combo, Face, SchoolFilter, Hand, Power, SignMatch } from './types';
+import { DIAL_MAX, VfxEngine, type EyeView, type Scene } from './vfxEngine';
+import type { Anchor, Effect } from './vfx/effect';
+import { RiverCharge } from './vfx/gale';
 import type { DemoStage } from '../heroes/DemoStage';
 
-export type Mode = 'solo' | 'versus' | 'dojo' | 'scouter';
+export type Mode = 'solo' | 'training' | 'versus' | 'dojo' | 'gauge';
 export type Status = 'idle' | 'loading' | 'live' | 'demo';
 
 export interface Banner {
   key: number;
-  kind: 'fight' | 'combo' | 'ultimate' | 'clash' | 'ko' | 'scouter' | 'info';
+  kind: 'fight' | 'combo' | 'ultimate' | 'clash' | 'ko' | 'gauge' | 'info';
   text: string;
   sub?: string;
   color: string;
@@ -41,12 +45,15 @@ export interface View {
   loading: string;
   error: CameraError | 'model' | null;
   mode: Mode;
-  filter: FranchiseFilter;
+  filter: SchoolFilter;
   sound: boolean;
   skeleton: boolean;
   chant: boolean;
   chantNote: string;
   cpu: boolean;
+  /** The practice dummy is on stage. */
+  dummy: boolean;
+  training: TrainingView | null;
   track: TrackId;
   fps: number;
   conf: number;
@@ -66,6 +73,9 @@ export interface View {
     hp: [number, number];
     energy: [number, number];
     buff: [boolean, boolean];
+    guard: [boolean, boolean];
+    burn: [boolean, boolean];
+    chill: [boolean, boolean];
     timer: number;
     winner: Side | null;
     balance: number;
@@ -93,7 +103,16 @@ interface Live {
 const P1 = '#00E5FF';
 const P2 = '#FF003C';
 export const SAMPLE_TARGET = 24;
-const noSeals = (): SealState => ({ chain: [], remaining: 0, target: 3 });
+const noSeals = (): SealState => ({ chain: [], remaining: 0, target: 3, next: [] });
+/** Reading localStorage throws in some private windows. */
+function storage() {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+const DUMMY_X = 0.83;
 const isCombo = (p: Power | Combo): p is Combo => 'sequence' in p;
 
 export class CastSession {
@@ -103,12 +122,15 @@ export class CastSession {
   private stream: MediaStream | null = null;
   private stage: DemoStage | null = null;
   private knn = new KnnClassifier();
-  private chargers = [new ChargeTracker(), new ChargeTracker()];
-  private combos = [new ComboEngine(), new ComboEngine()];
+  private readers = [new SignReader(), new SignReader()];
   private drives = [new OverdriveTracker(), new OverdriveTracker()];
   private live: [Live | null, Live | null] = [null, null];
-  /** Kamehameha hold state, between cupping the hands and pushing them apart. */
-  private wave: [{ at: number; size: number } | null, { at: number; size: number } | null] = [null, null];
+  private moku = new Dummy();
+  /** Attacks on their way to the dummy, and blows still to land. */
+  private thrown: Projectile[] = [];
+  private blows: { at: number; damage: number; big: boolean; attack: Attack }[] = [];
+  private charged = false;
+  private trainer = new Trainer(storage());
   private battle: BattleEngine;
   private cpuBrain = new CpuBrain();
   private chantEar: ChantListener;
@@ -153,10 +175,10 @@ export class CastSession {
     this.battle = new BattleEngine((e) => this.onBattle(e));
     this.chantEar = new ChantListener((t) => this.onHeard(t), (why) => this.patch({ chant: false, chantNote: why }));
     this.view = {
-      status: 'idle', loading: '', error: null, mode, filter: 'ALL', sound: true, skeleton: mode === 'dojo', chant: false, chantNote: '', cpu: false,
+      status: 'idle', loading: '', error: null, mode, filter: 'ALL', sound: true, skeleton: mode === 'dojo', chant: false, chantNote: '', cpu: false, dummy: mode === 'training', training: mode === 'training' ? this.trainer.view() : null,
       track: 'off', fps: 0, conf: 0, sign: '', signId: '', coach: null, hands: 0, coords: '', combo: 0, overdrive: false, score: 0,
       seals: [noSeals(), noSeals()], charge: [0, 0],
-      battle: { phase: 'ready', hp: [100, 100], energy: [60, 60], buff: [false, false], timer: 99, winner: null, balance: 0 },
+      battle: { phase: 'ready', hp: [100, 100], energy: [60, 60], buff: [false, false], guard: [false, false], burn: [false, false], chill: [false, false], timer: 99, winner: null, balance: 0 },
       banner: null, pack: loadPack(), capture: { active: false, count: 0, target: SAMPLE_TARGET, hands: 0 },
       offer: null, panel: null, scan: { active: false, level: 0, best: 0 },
     };
@@ -267,6 +289,9 @@ export class CastSession {
   setMode(mode: Mode) {
     if (mode === this.view.mode) return;
     this.resetRound();
+    const training = mode === 'training';
+    this.patch({ filter: training ? 'ALL' : this.view.filter, training: training ? this.trainer.view() : null, dummy: training || (mode === 'solo' && this.view.dummy) });
+    this.rebuild();
     this.patch({ mode, cpu: mode === 'versus' && this.view.status === 'demo' ? true : this.view.cpu, skeleton: mode === 'dojo' || this.view.skeleton, banner: null });
     void this.tracker.setPlayers(this.players());
     if (mode === 'versus' && this.running) this.rematch();
@@ -279,7 +304,7 @@ export class CastSession {
     if (this.view.cpu) void this.loadStage();
     if (this.running) this.rematch();
   }
-  setFilter(filter: FranchiseFilter) {
+  setFilter(filter: SchoolFilter) {
     this.audio.tick();
     this.patch({ filter });
     this.rebuild();
@@ -289,6 +314,52 @@ export class CastSession {
     this.patch({ sound: !this.view.sound });
     this.audio.setEnabled(this.view.sound);
   }
+  toggleDummy() {
+    this.audio.tick();
+    this.patch({ dummy: !this.view.dummy });
+    this.thrown = [];
+    this.blows = [];
+  }
+
+  /* ------------------------------ Training ------------------------------ */
+
+  startLesson(index: number) {
+    this.trainer.start(index);
+    this.freshLesson();
+  }
+  /** Practises one sign or combo, from the guide. */
+  practise(id: string) {
+    if (this.view.mode !== 'training') this.setMode('training');
+    this.trainer.practise(id);
+    this.freshLesson();
+  }
+  nextLesson() {
+    this.trainer.next();
+    this.freshLesson();
+  }
+  skipGoal() {
+    this.trainer.skip();
+    this.freshLesson();
+  }
+  private freshLesson() {
+    this.audio.tick();
+    this.readers[0].combos.clear();
+    this.patch({ training: this.trainer.view() });
+  }
+  private trained(e: TrainEvent) {
+    if (!e || this.view.mode !== 'training') return;
+    this.patch({ training: this.trainer.view() });
+    if (e === 'goal') {
+      this.audio.seal(3);
+      this.banner({ kind: 'info', text: 'GOT IT', color: '#C6FF00' }, 900);
+    } else if (e === 'lesson') {
+      this.after(700, () => {
+        this.audio.combo();
+        this.banner({ kind: 'combo', text: 'LESSON DONE', sub: this.trainer.view().lesson.name.toUpperCase(), color: '#C6FF00' }, 2000);
+      });
+    }
+  }
+
   toggleSkeleton() {
     this.patch({ skeleton: !this.view.skeleton });
   }
@@ -318,18 +389,18 @@ export class CastSession {
     const all = [...POWERS, ...pack.powers];
     this.powers = new Map(all.map((p) => [p.id, p]));
     const open = filter === 'ALL' || filter === 'ULTIMATES';
-    this.allowed = new Set(all.filter((p) => open || p.franchise === filter).map((p) => p.id));
+    this.allowed = new Set(all.filter((p) => open || p.school === filter).map((p) => p.id));
     this.knn.load(pack.signs.filter((s) => this.powers.has(s.powerId)));
     const combos = [...COMBOS, ...pack.combos].filter((c) => c.sequence.every((id) => this.allowed.has(id)));
-    this.combos.forEach((c) => c.setCombos(combos));
+    this.readers.forEach((r) => r.combos.setCombos(combos));
   }
 
   private resetRound() {
     this.vfx.clear();
     this.live = [null, null];
-    this.wave = [null, null];
-    this.chargers.forEach((c) => c.reset());
-    this.combos.forEach((c) => c.clear());
+    this.thrown = [];
+    this.blows = [];
+    this.readers.forEach((r) => r.reset());
     this.audio.chargeStop();
     this.demo.queue = [];
     this.demo.left = 0;
@@ -356,7 +427,6 @@ export class CastSession {
       if (this.tracker.update(this.video, now)) {
         this.hands = this.tracker.hands;
         this.faces = this.tracker.faces;
-        this.updateSteady(now);
         this.record(now);
         this.measureRoom();
       }
@@ -364,15 +434,16 @@ export class CastSession {
       this.moveDemo(dt);
       // Phones crop the sides away, so the fighter stands relative to what is visible.
       const at = mode === 'versus' ? this.vfx.unpx({ x: this.vfx.w * 0.2, y: 0 }).x / (16 / 9) : 0.5;
-      this.stage?.render(now / 1000, at, this.live[0]?.power.franchise ?? null);
+      this.stage?.render(now / 1000, at, this.live[0]?.power.school ?? null);
       this.faces = this.stage ? [this.stage.face(at)] : [];
     }
-    if (this.stage && mode === 'versus' && this.view.cpu) this.stage.renderRival(now / 1000, this.live[1]?.power.franchise ?? null);
+    if (this.stage && mode === 'versus' && this.view.cpu) this.stage.renderRival(now / 1000, this.live[1]?.power.school ?? null);
 
     this.trackMotion(dt);
-    this.updateScouter(dt);
+    this.updateGauge(dt);
     this.updateSides(now);
     if (mode === 'versus') this.updateBattle(dt);
+    else if (this.view.dummy) this.updateDummy(dt);
 
     this.scene = this.buildScene(now);
     this.vfx.frame(dt, this.scene);
@@ -400,8 +471,9 @@ export class CastSession {
   }
 
   private publish(now: number) {
+    if (this.view.mode === 'training') this.trainer.follow(this.readers[0].combos.state(now).chain);
     const b = this.battle;
-    const m = this.chargers[0].match;
+    const m = this.readers[0].charge.match;
     const h = this.hands[0];
     const c = h && palmCenter(h);
     this.patch({
@@ -414,26 +486,35 @@ export class CastSession {
       coords: c ? `${c.x.toFixed(2)}, ${c.y.toFixed(2)}` : '',
       combo: this.drives[0].combo(now),
       overdrive: this.drives.some((d) => d.active(now)),
-      seals: [this.combos[0].state(now), this.combos[1].state(now)],
-      charge: [this.chargers[0].fired ? 0 : this.chargers[0].progress, this.chargers[1].fired ? 0 : this.chargers[1].progress],
+      seals: [this.readers[0].combos.state(now), this.readers[1].combos.state(now)],
+      charge: [this.readers[0].charge.fired ? 0 : this.readers[0].charge.progress, this.readers[1].charge.fired ? 0 : this.readers[1].charge.progress],
       battle: {
         phase: b.phase, hp: [b.fighters[0].hp, b.fighters[1].hp], energy: [b.fighters[0].energy, b.fighters[1].energy],
-        buff: [b.fighters[0].buff, b.fighters[1].buff], timer: Math.ceil(b.timer), winner: b.winner, balance: b.clash?.balance ?? 0,
+        buff: [b.fighters[0].buff, b.fighters[1].buff],
+        guard: [b.fighters[0].guard > 0, b.fighters[1].guard > 0], burn: [b.fighters[0].burn > 0, b.fighters[1].burn > 0], chill: [b.fighters[0].chill > 0, b.fighters[1].chill > 0],
+        timer: Math.ceil(b.timer), winner: b.winner, balance: b.clash?.balance ?? 0,
       },
       capture: { ...this.view.capture, hands: this.hands.length },
       scan: { ...this.view.scan, active: this.scan.t > 0, level: Math.round(this.scan.level) },
+      training: this.view.mode === 'training' ? this.trainer.view() : null,
     });
     this.audio.setOverdrive(this.view.overdrive);
   }
 
   /** Order in which new players are shown the signs: easiest first. */
-  private static readonly LESSONS = ['chidori', 'rasengan', 'blackflash', 'void', 'saiyan', 'purple', 'kamehameha', 'katon', 'spiritbomb'];
+  private static readonly FIRST_SIGNS = ['cranes', 'needle', 'inkbreak', 'guard', 'spire', 'kites', 'rivets', 'stag', 'lantern', 'furnace', 'river', 'eclipse', 'bell', 'koi', 'hammer'];
   private learned = new Set<string>();
   private quietSince = 0;
 
   private coach(now: number): Coach | null {
-    if (this.view.status !== 'live' || this.view.mode === 'scouter' || this.view.capture.active) return null;
-    const ch = this.chargers[0];
+    if (this.view.status !== 'live' || this.view.mode === 'gauge' || this.view.capture.active) return null;
+    const ch = this.readers[0].charge;
+    const target = this.view.mode === 'training' ? this.trainer.target : null;
+    if (target && ch.sign !== target) {
+      if (this.live[0] && now - this.live[0].at < 900) return null;
+      const fix = coachSign(this.handsOf(0), this.allowed, target);
+      return fix ? { ...fix, state: 'fix' } : { powerId: target, state: 'try', tip: this.powers.get(target)!.sign };
+    }
     if (ch.sign) {
       this.quietSince = now;
       return ch.fired ? null : { powerId: ch.sign, state: 'hold', tip: 'Hold it' };
@@ -443,29 +524,8 @@ export class CastSession {
     const near = coachSign(this.handsOf(0), this.allowed);
     if (near) return { ...near, state: 'fix' };
     if (now - this.quietSince < 2500) return null;
-    const next = CastSession.LESSONS.find((id) => !this.learned.has(id) && this.allowed.has(id));
+    const next = CastSession.FIRST_SIGNS.find((id) => !this.learned.has(id) && this.allowed.has(id));
     return next ? { powerId: next, state: 'try', tip: this.powers.get(next)!.sign } : null;
-  }
-
-  private shapes = new Map<number, Shape>();
-  private shapeAt = 0;
-  private steady = new Map<number, number>();
-
-  /** Notes how settled each hand is, once per camera frame. */
-  private updateSteady(now: number) {
-    const dt = (now - this.shapeAt) / 1000;
-    if (dt < 0.012) return;
-    this.shapeAt = now;
-    const next = new Map<number, Shape>();
-    const steady = new Map<number, number>();
-    for (const h of this.hands) {
-      const s = measure(h);
-      const before = this.shapes.get(h.id);
-      next.set(h.id, s);
-      steady.set(h.id, before ? 1 - smooth(2, 5, shapeSpeed(s, before, dt)) : 0);
-    }
-    this.shapes = next;
-    this.steady = steady;
   }
 
   /* ------------------------------ Players ------------------------------ */
@@ -481,7 +541,6 @@ export class CastSession {
     const mid = this.midline();
     return this.faces.find((f) => (side === 0 ? f.center.x < mid : f.center.x >= mid)) ?? null;
   }
-  private followThrough: [boolean, boolean] = [false, false];
   private midline() {
     return this.vfx.unpx({ x: this.vfx.w / 2, y: 0 }).x;
   }
@@ -490,25 +549,23 @@ export class CastSession {
     const scanning = this.scan.t > 0;
     const sides: Side[] = this.view.mode === 'versus' && !this.view.cpu ? [0, 1] : [0];
     for (const side of sides) {
-      const ch = this.chargers[side];
-      // While recording a new sign, casting would only get in the way.
-      const quiet = scanning || this.view.capture.active;
+      const reader = this.readers[side];
+      const ch = reader.charge;
       const hands = this.handsOf(side);
-      let match = quiet ? null : resolveSign(hands, { allowed: this.allowed, knn: this.knn, face: this.faceOf(side) });
-      // Pushing a wave out leaves two open palms. They have to close or drop before they count as a new sign.
-      if (this.followThrough[side]) {
-        if (match?.powerId === 'rasengan' || match?.powerId === 'spiritbomb') match = null;
-        else if (match?.powerId !== 'kamehameha') this.followThrough[side] = false;
-      }
-      const before = ch.sign;
-      const cast = ch.update(match, now, (id) => this.powers.get(id)?.chargeMs ?? 350, match ? Math.min(...match.handIds.map((id) => this.steady.get(id) ?? 1)) : 1);
-      if (ch.sign !== before) {
+      // While recording a new sign, casting would only get in the way. Before the bell, a hold must not be
+      // used up, so that a sign held through the countdown goes off when the fight starts.
+      const quiet = scanning || this.view.capture.active || (this.view.mode === 'versus' && (this.battle.phase === 'ready' || this.battle.phase === 'intro'));
+      const { cast, changed, fire } = reader.read(hands, now, {
+        allowed: this.allowed, knn: this.knn, face: this.faceOf(side), quiet,
+        hint: this.view.mode === 'training' && side === 0 ? this.trainer.target : null, chargeMs: (id) => this.powers.get(id)?.chargeMs ?? 350,
+      });
+      if (changed) {
         this.audio.chargeStop();
         if (ch.sign && this.mayCast(side)) this.audio.chargeStart((this.powers.get(ch.sign)?.chargeMs ?? 350) / 1000);
       }
       this.followLive(side);
       if (cast) this.lockSign(side, cast, now);
-      this.updateWave(side, now, hands);
+      if (fire) this.releaseWave(side, now);
     }
     const cpu = this.live[1];
     if (cpu && this.view.cpu) cpu.effect.held = now - cpu.at < 900;
@@ -518,7 +575,7 @@ export class CastSession {
   private followLive(side: Side) {
     const l = this.live[side];
     if (!l) return;
-    const ch = this.chargers[side];
+    const ch = this.readers[side].charge;
     const same = ch.sign === l.powerId;
     if (same && ch.match) l.ids = ch.match.handIds;
     if (!isCombo(l.power)) l.effect.held = same;
@@ -537,14 +594,15 @@ export class CastSession {
     const versus = this.view.mode === 'versus';
     if (versus) {
       if (this.battle.phase !== 'fight') return;
-      if (!this.battle.canCast(side, power.power)) return this.refuse(side);
     }
-    const ids = this.chargers[side].match?.handIds ?? [];
-    this.followThrough[side] = id === 'kamehameha';
-    const ultimate = this.combos[side].push(id, now);
+    const ids = this.readers[side].charge.match?.handIds ?? [];
+    const ultimate = this.readers[side].combos.push(id, now);
+    if (side === 0) this.trained(this.trainer.onSeal(id));
     if (ultimate) return this.castAs(side, ultimate, id, ids, now);
-    this.audio.seal(this.combos[side].state(now).chain.length);
-    if (id === 'kamehameha') return this.startWave(side, power, ids, now);
+    this.audio.seal(this.readers[side].combos.state(now).chain.length);
+    // The seal still counts without the energy to cast it, so a chain survives an empty bar.
+    if (versus && !this.battle.canCast(side, power)) return this.refuse(side);
+    if (id === 'river') return this.startWave(side, power, ids, now);
     this.castAs(side, power, id, ids, now);
   }
 
@@ -553,7 +611,7 @@ export class CastSession {
     this.banner({ kind: 'info', text: 'LOW ENERGY', sub: side === 0 ? 'P1' : 'P2', color: '#FF9100' }, 700);
   }
 
-  private anchorOf(side: Side, live: { ids: number[] }): () => Anchor {
+  private anchorOf(side: Side, live: Pick<Live, 'ids'>): () => Anchor {
     let last: Anchor | null = null;
     return () => {
       if (side === 1 && this.view.cpu) return this.rivalAnchor();
@@ -562,7 +620,7 @@ export class CastSession {
         const x = this.view.mode === 'versus' ? (side === 0 ? 0.25 : 0.75) : 0.5;
         last = this.vfx.anchorFor(mine, this.faceOf(side), { x: this.vfx.w * x, y: this.vfx.h * 0.55 });
       }
-      return last;
+      return last!;
     };
   }
   private rivalAnchor(): Anchor {
@@ -573,31 +631,22 @@ export class CastSession {
   }
 
   private startWave(side: Side, power: Power, ids: number[], now: number) {
-    const mine = this.hands.filter((h) => ids.includes(h.id));
-    this.wave[side] = { at: now, size: mine.length ? mine.reduce((n, h) => n + palmSize(h), 0) / mine.length : 0 };
+    this.readers[side].startWave(now, this.hands.filter((h) => ids.includes(h.id)));
     const live = { ids } as Live;
     const o = { anchor: this.anchorOf(side, live), palette: power.palette, size: 1, dir: this.dirOf(side, ids), owner: side };
-    const effect = this.vfx.spawn('charge', o, new KiCharge(o));
+    const effect = this.vfx.spawn('charge', o, new RiverCharge(o));
     this.live[side] = Object.assign(live, { effect, powerId: power.id, at: now, power, shot: false, boosted: false });
     this.audio.chargeStart(1.8);
   }
 
-  /** Fires the wave when the hands part, push toward the camera, or have been held long enough. */
-  private updateWave(side: Side, now: number, hands: Hand[]) {
-    const w = this.wave[side];
-    if (!w) return;
-    const ch = this.chargers[side];
-    const mine = hands.filter((h) => this.live[side]?.ids.includes(h.id));
-    const size = mine.length ? mine.reduce((n, h) => n + palmSize(h), 0) / mine.length : w.size;
-    const held = now - w.at;
-    if (!(ch.sign !== 'kamehameha' || (held > 250 && size > w.size * 1.28) || held > 2300)) return;
-    this.wave[side] = null;
-    const power = this.powers.get('kamehameha');
-    if (power) this.castAs(side, power, 'kamehameha', this.live[side]?.ids ?? [], now);
+  private releaseWave(side: Side, now: number) {
+    const power = this.powers.get('river');
+    if (power) this.castAs(side, power, 'river', this.live[side]?.ids ?? [], now);
   }
 
   private dirOf(side: Side, ids: number[]): 1 | -1 {
     if (this.view.mode === 'versus') return side === 0 ? 1 : -1;
+    if (this.view.dummy) return 1;
     const mine = this.hands.filter((h) => ids.includes(h.id));
     const x = this.vfx.anchorFor(mine, null).x;
     return x <= this.vfx.w / 2 ? 1 : -1;
@@ -608,7 +657,10 @@ export class CastSession {
     const versus = this.view.mode === 'versus';
     const boosted = this.takeChant(power.chants, now);
     const ultimate = isCombo(power);
-    if (versus && !this.battle.cast(side, this.attackOf(power, boosted))) return this.refuse(side);
+    const attack = this.attackOf(power, boosted);
+    if (versus && !this.battle.cast(side, attack)) return this.refuse(side);
+    if (!versus && this.view.dummy) this.throwAt(attack);
+    if (side === 0 && ultimate) this.trained(this.trainer.onUltimate(power.id));
 
     const live = { ids } as Live;
     const effect = this.vfx.spawn(power.vfx, {
@@ -627,7 +679,7 @@ export class CastSession {
       this.patch({ score: this.view.score + Math.round(gain) });
       if (ultimate) {
         this.banner({ kind: 'ultimate', text: power.name, sub: `ULTIMATE UNLEASHED // POWER ${power.power}`, color: power.palette.main }, 2200);
-        this.after(power.vfx === 'overdrive' ? 1900 : 1200, () => this.offerPanel(power.name, power.palette.main, side));
+        this.after(power.vfx === 'nightfall' ? 1900 : 1200, () => this.offerPanel(power.name, power.palette.main, side));
       } else if (over) {
         this.audio.combo();
         this.banner({ kind: 'combo', text: 'COMBO x3', sub: 'OVERDRIVE', color: '#C6FF00' }, 1900);
@@ -638,7 +690,8 @@ export class CastSession {
   private attackOf(p: Power | Combo, boosted: boolean): Attack {
     const c = isCombo(p);
     return {
-      id: p.id, name: p.name, franchise: p.franchise, power: p.power, type: c ? 'ULTIMATE' : p.type, color: p.palette.main,
+      id: p.id, name: p.name, school: p.school, power: p.power, type: c ? 'ULTIMATE' : p.type, color: p.palette.main,
+      vfx: p.vfx, palette: p.palette, hits: p.hits ?? 1, style: c ? p.style : undefined,
       ultimate: c, piercing: c && !!p.piercing, clashMultiplier: (c && p.clashMultiplier) || 1, boost: boosted ? RULES.chantBoost : 1,
     };
   }
@@ -655,7 +708,9 @@ export class CastSession {
         this.demo.queue = ids.flatMap((x, i) => {
           const steps = moves(x);
           // Inside a chain each seal is quick. The last one gets its full performance.
-          return i < ids.length - 1 ? [{ ...steps[0], seconds: 0.85 }] : steps;
+          const first = i === 0 ? 0.25 : 0;
+          const reach = steps[0].raise || steps[0].hands === 2 ? 0.55 : 0;
+          return i < ids.length - 1 ? [{ ...steps[0], seconds: 0.85 + first + reach }] : steps;
         });
         this.demo.left = 0;
         return;
@@ -663,7 +718,7 @@ export class CastSession {
     }
     const power = combo ?? this.powers.get(id);
     if (!power) return;
-    if (this.view.mode === 'versus' && (this.battle.phase !== 'fight' || !this.battle.canCast(0, power.power))) return this.refuse(0);
+    if (this.view.mode === 'versus' && (this.battle.phase !== 'fight' || !this.battle.canCast(0, power))) return this.refuse(0);
     this.castAs(0, power, `preview:${id}`, this.handsOf(0).map((h) => h.id), this.last);
   }
 
@@ -675,7 +730,7 @@ export class CastSession {
     for (const side of [0, 1] as Side[]) {
       const l = this.live[side];
       // Speech arrives late, so a chant also upgrades a cast from the last moments.
-      if (l && !l.boosted && !this.wave[side] && now - l.at < 2200 && !(side === 1 && this.view.cpu) && matchesChant(text, l.power.chants)) {
+      if (l && !l.boosted && !this.readers[side].charging && now - l.at < 2200 && !(side === 1 && this.view.cpu) && matchesChant(text, l.power.chants)) {
         this.heard = null;
         l.boosted = true;
         l.effect.o.size = 1.35;
@@ -695,8 +750,62 @@ export class CastSession {
 
   /* ------------------------------ Versus ------------------------------ */
 
+  /** Sends a technique at the dummy. The effect of an ultimate is its own flight, so only blows are planned. */
+  private throwAt(a: Attack) {
+    if (a.type === 'GUARD') return;
+    if (a.power === 0) {
+      this.charged = true;
+      return;
+    }
+    if (this.charged) a = { ...a, boost: a.boost * 1.4 };
+    this.charged = false;
+    const travel = a.style === 'SWIFT' ? 0.3 : a.style === 'TRAP' ? 1.9 : a.ultimate ? 1.25 : TRAVEL * 0.62;
+    if (!a.ultimate) this.thrown.push({ ...a, from: 0, age: 0, travel });
+    const damage = (a.power * 0.3 * a.boost * (a.style === 'TRAP' ? 1.25 : 1)) / a.hits;
+    const gap = a.ultimate ? Math.min(0.34, 1.4 / a.hits) : 0.13;
+    for (let i = 0; i < a.hits; i++) this.blows.push({ at: travel + i * gap, damage, big: a.ultimate && i === a.hits - 1, attack: a });
+  }
+  private chest() {
+    const b = this.vfx.dummyBox(DUMMY_X);
+    return { x: b.x, y: b.chest };
+  }
+  private updateDummy(dt: number) {
+    const v = this.vfx;
+    const box = v.dummyBox(DUMMY_X);
+    for (const s of this.thrown) s.age += dt;
+    this.thrown = this.thrown.filter((s) => s.age < s.travel);
+    const due: typeof this.blows = [];
+    this.blows = this.blows.filter((b) => {
+      b.at -= dt;
+      if (b.at > 0) return true;
+      due.push(b);
+      return false;
+    });
+    for (const b of due) {
+      const { damage, broke } = this.moku.hit({ damage: b.damage, dir: 1, big: b.big, style: b.attack.style });
+      if (!damage) continue;
+      const p = { x: box.x + rand(-0.1, 0.1) * box.H, y: box.chest + rand(-0.12, 0.12) * box.H };
+      v.shake(b.big ? 40 : 18);
+      if (b.big) v.hitstop(0.07);
+      v.pulse(p.x, p.y, b.attack.color, b.big ? 4 : 2);
+      v.fx.explode(p.x, p.y, b.big ? 40 : 18, v.h * 1.1, [b.attack.color, '#ffffff', '#E9BE62'], 'streak', v.h * 0.014, 0.6);
+      v.fx.explode(p.x, p.y, b.big ? 20 : 8, v.h * 0.6, ['#E9BE62', '#B07B2C', '#FFE3A1'], 'shard', v.h * 0.018, 0.9);
+      v.damage(p.x, p.y - v.h * 0.05, damage, b.attack.color, b.big);
+      this.audio.straw(b.big ? 1.4 : 0.8);
+      this.trained(this.trainer.onDamage(damage));
+      if (broke) {
+        this.blows = [];
+        this.audio.collapse();
+        v.shake(50);
+        v.fx.explode(box.x, box.chest, 60, v.h * 1.3, ['#E9BE62', '#B07B2C', '#FFE3A1', '#C8324B'], 'shard', v.h * 0.024, 1.4);
+      }
+    }
+    const burnt = this.moku.update(dt);
+    if (burnt) v.damage(box.x + rand(-0.15, 0.15) * box.H, box.chest, burnt, '#FF6A1A');
+  }
+
   private updateBattle(dt: number) {
-    const holding: [boolean, boolean] = [!!this.chargers[0].sign, this.view.cpu ? false : !!this.chargers[1].sign];
+    const holding: [boolean, boolean] = [!!this.readers[0].charge.sign, this.view.cpu ? false : !!this.readers[1].charge.sign];
     this.battle.update(dt, holding);
     this.rivalHurt = Math.max(0, this.rivalHurt - dt * 2.5);
     if (this.view.cpu) this.cpuBrain.update(dt, this.battle, () => this.cpuAttack(), () => this.battle.tap(1));
@@ -704,7 +813,7 @@ export class CastSession {
 
   private cpuAttack() {
     const pool: (Power | Combo)[] = Math.random() < 0.14 ? COMBOS.filter((c) => !c.secret) : POWERS.filter((p) => p.power > 0 || Math.random() < 0.3);
-    const options = pool.filter((p) => this.battle.fighters[1].energy >= energyCost(p.power));
+    const options = pool.filter((p) => this.battle.fighters[1].energy >= energyCost(p));
     if (options.length) this.castAs(1, pick(options), 'cpu', [], this.last);
   }
 
@@ -736,6 +845,26 @@ export class CastSession {
       this.audio.combo();
       return this.banner({ kind: 'fight', text: 'FIGHT', color: '#FFD600' }, 900);
     }
+    if (e.type === 'burn' || e.type === 'heal') {
+      const p = this.targetOf(e.to);
+      if (e.type === 'burn') v.damage(p.x + rand(-1, 1) * v.h * 0.06, p.y, e.damage, '#FF6A1A');
+      else v.damage(p.x, p.y - v.h * 0.1, -e.amount, '#C6FF00');
+      return;
+    }
+    if (e.type === 'hit' && (e.blocked || !e.last)) {
+      const p = this.targetOf(e.to);
+      const at = { x: p.x + rand(-1, 1) * v.h * 0.07, y: p.y + rand(-1, 1) * v.h * 0.07 };
+      v.shake(e.blocked ? 12 : 22);
+      v.pulse(at.x, at.y, e.blocked ? '#FFC83D' : e.attack.color, 2);
+      v.fx.explode(at.x, at.y, 20, v.h * 1.2, [e.blocked ? '#FFC83D' : e.attack.color, '#ffffff'], 'streak', v.h * 0.014, 0.6);
+      v.damage(at.x, at.y - v.h * 0.05, e.damage, e.to === 0 ? P2 : P1);
+      if (e.to === 1) this.rivalHurt = Math.max(this.rivalHurt, 0.6);
+      if (e.blocked) {
+        this.audio.clang();
+        if (e.last) this.banner({ kind: 'info', text: 'BLOCKED', sub: this.nameOf(e.to), color: '#FFC83D' }, 700);
+      } else this.audio.hit(0.6);
+      return;
+    }
     if (e.type === 'hit' || e.type === 'clash-end') {
       const to: Side = e.type === 'hit' ? e.to : e.winner === 0 ? 1 : 0;
       const p = this.targetOf(to);
@@ -755,7 +884,7 @@ export class CastSession {
         if (this.battle.phase !== 'ko') this.after(120, () => this.offerPanel(e.attack.name, e.attack.color, e.winner, 'CLASH WINNER'));
       }
     } else if (e.type === 'negate') {
-      this.banner({ kind: 'info', text: 'VOID SWALLOWS IT', sub: e.attack.name.toUpperCase(), color: '#A855F7' }, 1000);
+      this.banner({ kind: 'info', text: 'THE NIGHT SWALLOWS IT', sub: e.attack.name.toUpperCase(), color: '#A855F7' }, 1000);
     } else if (e.type === 'clash-start') {
       this.audio.clash();
       v.impact('invert', 0.1);
@@ -808,7 +937,7 @@ export class CastSession {
     this.hands = b.y < 1.05 ? [toHand(a), toHand(b)] : [toHand(a)];
   }
 
-  /* ------------------------------ Scouter ------------------------------ */
+  /* ------------------------------ Gauge ------------------------------ */
 
   private trackMotion(dt: number) {
     let v = 0;
@@ -843,17 +972,17 @@ export class CastSession {
     this.scan = { ...this.scan, t: 0.001, level: 0, locked: false, hand };
     const heat = 0.34 * this.motion + 0.22 * this.light + 0.44 * clamp(this.drives[0].combo(this.last) / 6);
     const over = Math.random() < 0.22 + heat * 0.6;
-    this.scan.target = over ? 9001 + Math.round(Math.random() * 6500 + heat * 9000) : Math.round(900 + heat * 6200 + Math.random() * 1700);
+    this.scan.target = Math.round(over ? DIAL_MAX + 20 + Math.random() * 60 + heat * 110 : DIAL_MAX * (0.12 + heat * 0.62 + Math.random() * 0.2));
   }
-  private updateScouter(dt: number) {
+  private updateGauge(dt: number) {
     const s = this.scan;
     s.cool -= dt;
     if (this.view.mode === 'versus') return;
     const face = this.faces[0] ?? null;
-    const hand = this.view.capture.active || this.view.status === 'demo' ? null : isScouterPose(this.hands, face);
+    const hand = this.view.capture.active || this.view.status === 'demo' ? null : isGaugePose(this.hands, face);
     if (s.t <= 0) {
       s.since = hand && s.cool <= 0 ? s.since + dt : 0;
-      if (s.since > (this.view.mode === 'scouter' ? 0.25 : 0.6)) this.beginScan(hand);
+      if (s.since > (this.view.mode === 'gauge' ? 0.25 : 0.6)) this.beginScan(hand);
       return;
     }
     if (hand) s.hand = hand;
@@ -866,10 +995,10 @@ export class CastSession {
         s.locked = true;
         s.level = s.target;
         this.patch({ scan: { active: true, level: s.target, best: Math.max(this.view.scan.best, s.target) } });
-        if (s.target > 9000) {
+        if (s.target > DIAL_MAX) {
           this.audio.ko();
-          this.vfx.shatter('#3DFFB0');
-          this.banner({ kind: 'scouter', text: 'OVER 9,000!', sub: `AURA LEVEL ${s.target.toLocaleString('en-US')}`, color: '#FFD600' }, 2400);
+          this.vfx.shatter('#FFE3A1');
+          this.banner({ kind: 'gauge', text: 'OFF THE DIAL!', sub: `AURA ${s.target}`, color: '#FFD600' }, 2400);
         } else {
           this.audio.seal(2);
         }
@@ -890,9 +1019,9 @@ export class CastSession {
       const l = this.live[side];
       const face = this.faceOf(side);
       if (!l || !face || (side === 1 && this.view.cpu)) continue;
-      const style = { JJK: 'six', NARUTO: 'tomoe', DBZ: 'ki', CUSTOM: 'custom' } as const;
-      const color = { JJK: '#7DD3FF', NARUTO: '#FF003C', DBZ: '#7CFFD6', CUSTOM: l.power.palette.main };
-      eyes.push({ face, style: style[l.power.franchise], color: color[l.power.franchise], strength: Math.min(1, (now - l.at) / 200) });
+      const style = { VEIL: 'moon', GALE: 'feather', FORGE: 'ember', CUSTOM: 'custom' } as const;
+      const color = { VEIL: '#C77DFF', GALE: '#5CF0E0', FORGE: '#FF6A1A', CUSTOM: l.power.palette.main };
+      eyes.push({ face, style: style[l.power.school], color: color[l.power.school], strength: Math.min(1, (now - l.at) / 200) });
     }
     const c = this.battle.clash;
     const rivalOn = versus && this.view.cpu && this.stage;
@@ -901,21 +1030,25 @@ export class CastSession {
     return {
       hands: this.hands,
       faces: this.faces,
-      charges: this.chargers.flatMap((ch) =>
+      charges: this.readers.flatMap(({ charge: ch }) =>
         ch.sign && !ch.fired && ch.match ? [{ handIds: ch.match.handIds, progress: ch.progress, color: this.powers.get(ch.sign)?.palette.main ?? '#fff' }] : [],
       ),
       eyes,
-      scouter: s.t > 0 && face && (s.hand ?? this.hands[0]) ? { hand: s.hand ?? this.hands[0], face, level: s.level, locked: s.locked, t: s.t } : null,
+      gauge: s.t > 0 && face && (s.hand ?? this.hands[0]) ? { hand: s.hand ?? this.hands[0], face, level: s.level, locked: s.locked, t: s.t } : null,
       battle: versus
         ? {
             shots: this.battle.shots,
             clash: c ? { balance: c.balance, t: c.t, colors: [c.attacks[0].color, c.attacks[1].color] } : null,
             origin: [this.originOf(0), this.originOf(1)],
           }
-        : null,
+        : this.view.dummy && this.thrown.length
+          ? { shots: this.thrown, clash: null, origin: [this.originOf(0), this.chest()] }
+          : null,
+      dummy: !versus && this.view.dummy ? { state: this.moku, x: DUMMY_X } : null,
       rival: rivalOn ? { canvas: this.stage!.rivalCanvas, x: 0.81, hurt: this.rivalHurt } : null,
       skeleton: this.view.skeleton,
       puppetHands: this.view.status === 'demo',
+      figure: this.view.status === 'demo' && this.stage ? this.stage.figure : null,
     };
   }
 
@@ -945,8 +1078,8 @@ export class CastSession {
     if (!this.scene) return null;
     const { photo, vfx } = this.vfx.freezeLayers(this.scene);
     const at = this.live[side]?.effect.o.anchor() ?? { x: this.vfx.w / 2, y: this.vfx.h * 0.45 };
-    const mode = tag ?? { solo: 'SOLO', versus: 'VERSUS 2P', dojo: 'SIGN DOJO', scouter: 'SCOUTER' }[this.view.mode];
-    const power = this.view.mode === 'versus' ? this.battle.fighters[side].score : Math.max(this.view.score, this.scan.locked ? this.scan.target : 0);
+    const mode = tag ?? { solo: 'SOLO', training: 'TRAINING', versus: 'VERSUS 2P', dojo: 'SIGN DOJO', gauge: 'GAUGE' }[this.view.mode];
+    const power = this.view.mode === 'versus' ? this.battle.fighters[side].score : Math.max(this.view.score, this.scan.locked ? this.scan.target * 10 : 0);
     return {
       photo, vfx, focus: { x: clamp(at.x / this.vfx.w), y: clamp(at.y / this.vfx.h) }, callout: technique, mode, technique,
       power: Math.max(power, 1000), color, at: new Date(),
@@ -1058,6 +1191,6 @@ export class CastSession {
 
   /** The match shown in the HUD, for tests. */
   get currentMatch(): SignMatch | null {
-    return this.chargers[0].match;
+    return this.readers[0].charge.match;
   }
 }

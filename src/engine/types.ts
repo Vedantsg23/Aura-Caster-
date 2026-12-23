@@ -13,6 +13,8 @@ export interface Hand {
   pts: Pt[];
   label: 'Left' | 'Right';
   score: number;
+  /** True while this hand is covered by the other one. Its position is a memory, not a reading. */
+  hidden?: boolean;
 }
 
 /** The few face measurements the VFX need, in the same mirrored aspect units. */
@@ -28,28 +30,22 @@ export interface Face {
   roll: number;
 }
 
-export type Franchise = 'JJK' | 'NARUTO' | 'DBZ' | 'CUSTOM';
-export type FranchiseFilter = 'ALL' | 'JJK' | 'NARUTO' | 'DBZ' | 'ULTIMATES';
+export type School = 'VEIL' | 'GALE' | 'FORGE' | 'CUSTOM';
+export type SchoolFilter = 'ALL' | 'VEIL' | 'GALE' | 'FORGE' | 'ULTIMATES';
 
 export type VfxKind =
-  | 'void'
-  | 'purple'
-  | 'blackflash'
-  | 'rasengan'
-  | 'chidori'
-  | 'katon'
-  | 'kamehameha'
-  | 'spiritbomb'
-  | 'saiyan'
-  | 'orb'
-  | 'lightning'
-  | 'fire'
-  | 'ring'
-  | 'beam'
-  | 'aura'
-  | 'overdrive'
-  | 'shuriken'
-  | 'finalbeam';
+  | 'eclipse' | 'bell' | 'inkbreak' | 'stag' | 'lantern'
+  | 'cranes' | 'needle' | 'river' | 'spire' | 'kites'
+  | 'koi' | 'hammer' | 'furnace' | 'rivets' | 'guard'
+  // Six plain effects for signs trained in the Dojo.
+  | 'orb' | 'lightning' | 'fire' | 'ring' | 'beam' | 'aura'
+  // Ultimates.
+  | 'nightfall' | 'cyclone' | 'molten' | 'papermoon' | 'ascend' | 'hunt' | 'festival' | 'anvils' | 'migration'
+  | 'tide' | 'toll' | 'inktide' | 'moonfall' | 'screens' | 'loom' | 'typhoon' | 'wave' | 'comet' | 'stars'
+  | 'feathers' | 'gears' | 'fortress' | 'serpent' | 'eruption' | 'fireworks' | 'colossus' | 'daynight' | 'antlers' | 'dragon';
+
+/** How an ultimate plays in a fight, beyond its damage. */
+export type ComboStyle = 'BURST' | 'STORM' | 'BEAM' | 'SWIFT' | 'TRAP' | 'DRAIN' | 'BURN' | 'CHILL' | 'GUARD';
 
 export interface Palette {
   main: string;
@@ -63,7 +59,7 @@ export interface Power {
   /** Short label for pills and seal chips. */
   short: string;
   kanji: string;
-  franchise: Franchise;
+  school: School;
   /** Human description of the hand sign. */
   sign: string;
   power: number;
@@ -74,6 +70,8 @@ export interface Power {
   /** Phrases that trigger a Chant Boost. */
   chants: string[];
   hands: 1 | 2;
+  /** Lands as this many smaller hits. */
+  hits?: number;
   custom?: boolean;
 }
 
@@ -82,16 +80,18 @@ export interface Combo {
   name: string;
   short: string;
   kanji: string;
-  franchise: Franchise;
+  school: School;
   sequence: string[];
+  style?: ComboStyle;
   power: number;
   vfx: VfxKind;
   palette: Palette;
   chants: string[];
-  /** Ignores the opponent's guard buff. */
+  /** Ignores the opponent's guard. */
   piercing?: boolean;
   /** Multiplies push strength in a beam clash. */
   clashMultiplier?: number;
+  hits?: number;
   secret?: boolean;
   custom?: boolean;
 }
@@ -100,6 +100,8 @@ export interface Combo {
 export interface SignMatch {
   powerId: string;
   conf: number;
-  /** Indices into the hand list that form the sign. */
+  /** Ids of the hands that form the sign. */
   handIds: number[];
+  /** A half-open hand. It has to be held longer, because resting hands look similar. */
+  loose?: boolean;
 }

@@ -7,7 +7,7 @@ import { Icon, SPRING, type IconName } from '../ui';
 export function TopBar({ session, view, onMode }: { session: CastSession; view: View; onMode: (m: Mode) => void }) {
   const running = view.status === 'live' || view.status === 'demo';
   const status = view.status === 'live' ? 'CAM LIVE' : view.status === 'demo' ? 'DEMO' : 'IDLE';
-  const dot = view.status === 'live' ? 'bg-dojo' : view.status === 'demo' ? 'bg-dbz' : 'bg-white/30';
+  const dot = view.status === 'live' ? 'bg-dojo' : view.status === 'demo' ? 'bg-forge' : 'bg-white/30';
   return (
     <header className="mb-2 flex h-12 shrink-0 items-center gap-2 sm:mb-3 sm:gap-4">
       <Link to="/" className="readout shrink-0 whitespace-nowrap rounded-full px-2 text-[13px] font-semibold text-bone">
@@ -26,7 +26,7 @@ export function TopBar({ session, view, onMode }: { session: CastSession; view: 
             <button key={m.id} type="button" onClick={() => onMode(m.id)} aria-pressed={on}
               className={`relative whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium transition-colors sm:px-4 ${on ? 'text-ink' : 'text-ash hover:text-bone'}`}>
               {on && <motion.span layoutId="mode" className="absolute inset-0 rounded-full" style={{ background: m.color }} transition={SPRING} />}
-              <span className="relative">{{ solo: 'Solo', versus: 'Versus', dojo: 'Dojo', scouter: 'Scouter' }[m.id]}{m.id === 'versus' && <span className="hidden sm:inline"> 2P</span>}</span>
+              <span className="relative">{{ solo: 'Solo', training: 'Training', versus: 'Versus', dojo: 'Dojo', gauge: 'Gauge' }[m.id]}{m.id === 'versus' && <span className="hidden sm:inline"> 2P</span>}</span>
             </button>
           );
         })}

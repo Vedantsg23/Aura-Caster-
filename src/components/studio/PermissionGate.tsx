@@ -12,7 +12,7 @@ const ERRORS: Record<NonNullable<View['error']>, string> = {
   model: 'The hand tracking model did not load. Check your connection, then try again.',
   unknown: 'The camera did not start. Try again, or use demo mode.',
 };
-const DRIFT = ['void', 'rasengan', 'saiyan', 'chidori', 'purple', 'blackflash', 'kamehameha'];
+const DRIFT = ['eclipse', 'cranes', 'furnace', 'needle', 'bell', 'inkbreak', 'river'];
 
 export function PermissionGate({ session, view }: { session: CastSession; view: View }) {
   const mode = MODES.find((m) => m.id === view.mode)!;

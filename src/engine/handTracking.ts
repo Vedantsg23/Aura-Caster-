@@ -19,6 +19,8 @@ export class Tracker {
   private lastStamp = 0;
   private tickCount = 0;
   private lastSeen = new Map<number, number>();
+  /** How far a hidden hand has been carried along by its neighbour. */
+  private drift = new Map<number, { x: number; y: number }>();
 
   /** Downloads the models. `onStep` reports progress for the loading screen. */
   async load(players: 1 | 2, onStep: (label: string) => void) {
@@ -85,12 +87,15 @@ export class Tracker {
     return true;
   }
 
-  private matchHands(found: Omit<Hand, 'id'>[], now: number) {
+  /** Links new detections to known hands. Public so tests can feed it recorded hands. */
+  matchHands(found: Omit<Hand, 'id'>[], now: number) {
+    found = withoutTwins(found);
     const old = [...this.hands];
     const next: Hand[] = [];
     for (const f of found) {
       let best = -1;
-      let bestD = 0.22;
+      // A single hand is the same hand however far it jumped between two frames.
+      let bestD = found.length === 1 && this.hands.length === 1 ? 0.7 : 0.22;
       old.forEach((o, i) => {
         const d = dist(o.pts[9], f.pts[9]);
         if (d < bestD) {
@@ -102,17 +107,35 @@ export class Tracker {
         const [o] = old.splice(best, 1);
         // Smooth small jitter but follow fast moves right away.
         const k = Math.min(1, 0.45 + bestD * 14);
-        next.push({ ...f, id: o.id, pts: f.pts.map((p, i) => mix(o.pts[i], p, k)) });
+        next.push({ ...f, id: o.id, hidden: false, pts: f.pts.map((p, i) => mix(o.pts[i], p, k)) });
       } else next.push({ ...f, id: this.nextId++ });
     }
-    // Keep a just-lost hand for a moment, which rides out overlap between two hands.
-    // Cupped hands hide each other for longer, so a hand lost right beside another is kept longer too.
+    // A lost hand stays for a moment, which rides out single bad frames. Cupped hands cover each other for
+    // much longer, so a hand lost right beside another one is remembered and follows its neighbour.
+    // A hand that turns up somewhere new is the lost one coming back.
+    const back = next.some((n) => !this.hands.some((h) => h.id === n.id));
     for (const o of old) {
-      const beside = next.some((n) => dist(n.pts[9], o.pts[9]) < dist(n.pts[0], n.pts[9]) * 2.8);
-      if (now - (this.lastSeen.get(o.id) ?? 0) < (beside ? 700 : 130)) next.push(o);
+      if (back) continue;
+      const gone = now - (this.lastSeen.get(o.id) ?? 0);
+      const beside = next.find((n) => !n.hidden && dist(n.pts[9], o.pts[9]) < span(n) * 4.8);
+      if (beside) {
+        const from = this.hands.find((h) => h.id === beside.id) ?? beside;
+        const step = { x: beside.pts[9].x - from.pts[9].x, y: beside.pts[9].y - from.pts[9].y };
+        // Two hands on their way to each other: the hidden one waits, and is only carried once they have met.
+        const gap = dist(beside.pts[9], o.pts[9]);
+        const carried = gap > dist(from.pts[9], o.pts[9]) && gap < span(beside) * 3 ? step : { x: 0, y: 0 };
+        const moved = this.drift.get(o.id) ?? { x: 0, y: 0 };
+        const total = { x: moved.x + carried.x, y: moved.y + carried.y };
+        const patience = gap < span(beside) * 3 ? 2600 : 600;
+        if (gone < patience && Math.hypot(total.x, total.y) < span(beside) * 1.8) {
+          this.drift.set(o.id, total);
+          next.push({ ...o, hidden: true, pts: o.pts.map((p) => ({ x: p.x + carried.x, y: p.y + carried.y, z: p.z })) });
+        }
+      } else if (gone < (found.length ? 150 : 260)) next.push({ ...o, hidden: false });
     }
-    const kept = new Set(old.map((o) => o.id));
-    this.lastSeen = new Map(next.map((h) => [h.id, kept.has(h.id) ? (this.lastSeen.get(h.id) ?? now) : now]));
+    const seen = new Set(next.filter((h) => !old.some((o) => o.id === h.id)).map((h) => h.id));
+    this.lastSeen = new Map(next.map((h) => [h.id, seen.has(h.id) ? now : (this.lastSeen.get(h.id) ?? now)]));
+    for (const id of this.drift.keys()) if (seen.has(id) || !this.lastSeen.has(id)) this.drift.delete(id);
     this.hands = next;
   }
 
@@ -122,6 +145,17 @@ export class Tracker {
     this.handModel = null;
     this.faceModel = null;
   }
+}
+
+const span = (h: Pick<Hand, 'pts'>) => Math.max(dist(h.pts[0], h.pts[9]), 0.01);
+
+/** The model sometimes reports one hand twice. Keeps the surer copy. */
+function withoutTwins(found: Omit<Hand, 'id'>[]) {
+  return found.filter((f, i) =>
+    !found.some((g, j) => {
+      if (i === j || g.score < f.score || (g.score === f.score && j > i)) return false;
+      return [0, 5, 17, 9].every((k) => dist(f.pts[k], g.pts[k]) < span(f) * 0.35);
+    }));
 }
 
 const mirror = (p: NormalizedLandmark, aspect: number): Pt => ({ x: (1 - p.x) * aspect, y: p.y, z: p.z * aspect });

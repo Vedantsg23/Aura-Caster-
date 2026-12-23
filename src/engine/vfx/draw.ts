@@ -276,7 +276,7 @@ export function polygon(ctx: Ctx, x: number, y: number, r: number, n: number, ro
   }
 }
 
-const GLYPHS = '無量空処領域展開封印呪力極限天地万象';
+const GLYPHS = '宵月鐘墨鹿灯鶴針河塔凧鯉槌炉鋲壁';
 /** Rotating seal: tick marks, inscribed polygons and a ring of characters. */
 export function seal(ctx: Ctx, x: number, y: number, r: number, rot: number, color: string, alpha: number, detail = true) {
   if (r < 4 || alpha <= 0) return;

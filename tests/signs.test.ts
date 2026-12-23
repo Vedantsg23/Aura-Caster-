@@ -23,18 +23,18 @@ describe('built-in signs', () => {
     });
   }
   it('works for either hand', () => {
-    expect(resolveSign([hand('peace', 0.9, 0.6, 0, true)], ctx())?.powerId).toBe('chidori');
-    expect(resolveSign([hand('crossed', 0.9, 0.6, 0, true)], ctx())?.powerId).toBe('void');
+    expect(resolveSign([hand('peace', 0.9, 0.6, 0, true)], ctx())?.powerId).toBe('needle');
+    expect(resolveSign([hand('crossed', 0.9, 0.6, 0, true)], ctx())?.powerId).toBe('eclipse');
   });
   it('ignores a relaxed hand', () => {
     const h = hand('relaxed');
     expect(resolveSign([h], ctx()), JSON.stringify([measure(h), scorePoses(measure(h))])).toBeNull();
   });
-  it('casts Katon at any angle when Infinite Void is filtered out', () => {
-    expect(resolveSign([hand('crossed')], ctx(undefined, new Set(['katon'])))?.powerId).toBe('katon');
+  it('reads crossed fingers at any angle when only one of the two powers is equipped', () => {
+    expect(resolveSign([hand('crossed')], ctx(undefined, new Set(['koi'])))?.powerId).toBe('koi');
   });
-  it('respects the franchise filter', () => {
-    expect(resolveSign([hand('peace')], ctx(undefined, new Set(['void'])))).toBeNull();
+  it('respects the school filter', () => {
+    expect(resolveSign([hand('peace')], ctx(undefined, new Set(['eclipse'])))).toBeNull();
   });
 });
 
@@ -49,29 +49,28 @@ describe('trained signs', () => {
     expect(knn.classify([hand('cup', 0.9, 0.6, 0, true)])?.powerId).toBe('mine');
   });
   it('does not swallow different signs', () => {
-    expect(resolveSign([hand('fist')], ctx(knn, mine))?.powerId).toBe('blackflash');
-    expect(resolveSign([hand('peace')], ctx(knn, mine))?.powerId).toBe('chidori');
+    expect(resolveSign([hand('fist')], ctx(knn, mine))?.powerId).toBe('inkbreak');
+    expect(resolveSign([hand('peace')], ctx(knn, mine))?.powerId).toBe('needle');
   });
 });
 
 describe('guidance', () => {
   it('names the closest sign and what to change', () => {
     // Two fingers side by side while only the crossed-finger technique is equipped.
-    expect(coachSign([hand('peace')], new Set(['void']))).toMatchObject({ powerId: 'void', tip: expect.stringContaining('Cross') });
+    expect(coachSign([hand('peace')], new Set(['eclipse']))).toMatchObject({ powerId: 'eclipse', tip: expect.stringContaining('Cross') });
   });
-  it('tells a thumbs-up to tuck the thumb in', () => {
-    const h = hand('fist');
-    h.pts[3] = { ...h.pts[5], y: h.pts[5].y - 0.09 };
-    h.pts[4] = { ...h.pts[5], y: h.pts[5].y - 0.2 };
-    expect(resolveSign([h], ctx())).toBeNull();
-    expect(coachSign([h], allowed)?.powerId).toBe('blackflash');
+  it('says what to fix on the way to one chosen sign', () => {
+    expect(coachSign([hand('fist')], allowed, 'guard')).toMatchObject({ powerId: 'guard', tip: expect.stringContaining('thumb') });
+    expect(coachSign([hand('crossed')], allowed, 'koi')).toMatchObject({ tip: expect.stringContaining('sideways') });
+    expect(coachSign([hand('palm')], allowed, 'river')).toMatchObject({ tip: expect.stringContaining('other hand') });
+    expect(coachSign([hand('horns')], allowed, 'stag')).toBeNull();
   });
   it('stays quiet when the sign is already right', () => {
-    expect(coachSign([hand('fist')], new Set(['blackflash']))).toBeNull();
+    expect(coachSign([hand('fist')], new Set(['inkbreak']))).toBeNull();
   });
   it('accepts an open palm with the fingers closed together', () => {
     const h = hand('palm');
     for (const [f, x] of [[5, -0.14], [9, 0], [13, 0.12], [17, 0.24]] as const) for (let k = 1; k < 4; k++) h.pts[f + k].x = 0.9 + x * 0.12;
-    expect(resolveSign([h], ctx())?.powerId).toBe('rasengan');
+    expect(resolveSign([h], ctx())?.powerId).toBe('cranes');
   });
 });
