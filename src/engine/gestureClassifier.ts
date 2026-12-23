@@ -46,9 +46,14 @@ export function palmCenter(h: Hand): Pt {
 export interface Shape {
   /** Extension of index, middle, ring and pinky: 0 is curled, 1 is straight. */
   ext: [number, number, number, number];
-  thumbOut: number;
-  /** Signed gap between index and middle tips along the knuckle line. Negative means crossed. */
+  /** Angle between straight up and the line from wrist to knuckles, in degrees. */
+  lean: number;
+  /** Signed gap between index and middle tips along the knuckle line. Fingers side by side sit near 0.19. */
   tipGap: number;
+  /** True when the index and middle fingers visibly pass over each other. */
+  overlap: boolean;
+  /** Thumb tip to the middle finger's knuckle. Large when the thumb sticks out of a fist. */
+  thumbAway: number;
   pinch: number;
   middleReach: number;
   /** Angle of the two raised fingers from vertical, in degrees. */
@@ -66,20 +71,25 @@ function extension(p: Pt[], f: readonly number[]): number {
   return smooth(-0.1, 0.75, straight) * 0.5 + smooth(0.92, 1.25, reach) * 0.5;
 }
 
+const side = (a: Pt, b: Pt, c: Pt) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+const segmentsCross = (a: Pt, b: Pt, c: Pt, d: Pt) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+
 export function measure(h: Hand): Shape {
   const p = h.pts;
   const s = palmSize(h);
-  const kx = p[9].x - p[5].x;
-  const ky = p[9].y - p[5].y;
-  const kl = Math.hypot(kx, ky) || 1e-6;
-  const tipGap = ((p[12].x - p[8].x) * kx + (p[12].y - p[8].y) * ky) / kl / s;
+  // Measured in depth too, because the knuckle line is foreshortened when the hand turns.
+  const k = { x: p[9].x - p[5].x, y: p[9].y - p[5].y, z: p[9].z - p[5].z };
+  const kl = Math.hypot(k.x, k.y, k.z) || 1e-6;
+  const tipGap = ((p[12].x - p[8].x) * k.x + (p[12].y - p[8].y) * k.y + (p[12].z - p[8].z) * k.z) / kl / s;
   const vx = (p[8].x + p[12].x - p[5].x - p[9].x) / 2;
   const vy = (p[8].y + p[12].y - p[5].y - p[9].y) / 2;
   const c = palmCenter(h);
   return {
     ext: FINGERS.map((f) => extension(p, f)) as Shape['ext'],
-    thumbOut: smooth(0.45, 0.85, dist3(p[4], p[5]) / s),
+    lean: (Math.atan2(Math.abs(p[9].x - p[0].x), p[0].y - p[9].y) * 180) / Math.PI,
     tipGap,
+    overlap: [5, 6, 7].some((i) => [9, 10, 11].some((j) => segmentsCross(p[i], p[i + 1], p[j], p[j + 1]))),
+    thumbAway: dist3(p[4], p[10]) / s,
     pinch: dist3(p[4], p[12]) / s,
     middleReach: dist3(p[12], c) / s,
     tilt: (Math.atan2(Math.abs(vx), -vy) * 180) / Math.PI,
@@ -93,20 +103,78 @@ const down = (e: number) => 1 - smooth(0.3, 0.75, e);
 
 export type HandPose = 'palm' | 'peace' | 'crossed' | 'fist' | 'snap';
 
-/** Scores every single-hand pose from 0 to 1. */
-export function scorePoses(m: Shape): Record<HandPose, number> {
+/** One requirement of a pose: how well it is met, and what to tell somebody who misses it. */
+type Check = [score: number, tip: string];
+
+function poseChecks(m: Shape): Record<HandPose, Check[]> {
   const [i, mid, r, pk] = m.ext;
-  const twoUp = all(up(i), up(mid), down(r), down(pk));
-  const crossed = 1 - smooth(-0.06, 0.06, m.tipGap);
-  const pinched = 1 - smooth(0.28, 0.52, m.pinch);
-  const reaching = smooth(0.5, 0.72, m.middleReach);
+  // Limits checked against photos of real crossed fingers, peace signs and paired fingers.
+  const crossed = m.overlap && m.tipGap < 0.4 ? 1 : 1 - smooth(0.05, 0.15, m.tipGap);
+  const pinched = 1 - smooth(0.34, 0.6, m.pinch);
+  const reaching = smooth(0.44, 0.66, m.middleReach);
+  const folded: Check = [all(down(r), down(pk)), 'Fold your ring and little fingers in'];
   return {
-    palm: all(up(i), up(mid), up(r), up(pk), 0.4 + 0.6 * m.thumbOut, smooth(0.35, 0.6, m.pinch)),
-    peace: all(twoUp, 1 - crossed),
-    crossed: all(twoUp, crossed),
-    fist: all(down(i), down(mid), down(r), down(pk), 1 - all(pinched, reaching)),
-    snap: all(pinched, reaching, 1 - 0.6 * up(mid)),
+    palm: [
+      [all(up(i), up(mid), up(r), up(pk)), 'Straighten all four fingers'],
+      [smooth(0.35, 0.6, m.pinch), 'Move your thumb away from your fingers'],
+      [1 - smooth(105, 130, m.lean), 'Point your fingers up'],
+    ],
+    peace: [[all(up(i), up(mid)), 'Straighten your index and middle fingers'], folded, [1 - crossed, 'Open the two fingers a little']],
+    crossed: [
+      [all(smooth(0.35, 0.72, i), smooth(0.35, 0.72, mid)), 'Straighten your index and middle fingers'],
+      folded,
+      [crossed, 'Cross your middle finger further over your index finger'],
+    ],
+    fist: [
+      [all(down(i), down(mid), down(r), down(pk)), 'Close your fist tighter'],
+      [1 - all(pinched, reaching), 'Fold your thumb over your fingers'],
+      [1 - smooth(0.88, 1.06, m.thumbAway), 'Tuck your thumb in'],
+    ],
+    snap: [
+      [pinched, 'Bring the tips of your thumb and middle finger together'],
+      [reaching, 'Reach out with your middle finger'],
+      [1 - 0.6 * up(mid), 'Bend your middle finger to meet your thumb'],
+    ],
   };
+}
+
+/** Scores every single-hand pose from 0 to 1. The weakest requirement decides. */
+export function scorePoses(m: Shape): Record<HandPose, number> {
+  const c = poseChecks(m);
+  const score = (p: HandPose) => all(...c[p].map(([v]) => v));
+  return { palm: score('palm'), peace: score('peace'), crossed: score('crossed'), fist: score('fist'), snap: score('snap') };
+}
+
+const POSE_SIGNS: Record<HandPose, string[]> = {
+  palm: ['rasengan', 'spiritbomb'], peace: ['chidori'], crossed: ['void', 'katon'], fist: ['blackflash'], snap: ['purple'],
+};
+
+/** For hands that match nothing yet: the closest sign, and the one thing to change. */
+export function coachSign(hands: Hand[], allowed: ReadonlySet<string>): { powerId: string; tip: string } | null {
+  if (hands.length >= 2 && allowed.has('kamehameha')) {
+    const [a, b] = hands;
+    const gap = dist(palmCenter(a), palmCenter(b)) / ((palmSize(a) + palmSize(b)) / 2);
+    if (gap < 3.6) return { powerId: 'kamehameha', tip: 'Bring the heels of your hands together' };
+  }
+  let best: { powerId: string; tip: string; near: number } | null = null;
+  for (const h of hands) {
+    const checks = poseChecks(measure(h));
+    for (const pose of Object.keys(checks) as HandPose[]) {
+      const powerId = POSE_SIGNS[pose].find((id) => allowed.has(id));
+      if (!powerId) continue;
+      const list = checks[pose];
+      const near = list.reduce((n, [v]) => n + v, 0) / list.length;
+      const [weakest, tip] = [...list].sort((x, y) => x[0] - y[0])[0];
+      if (near > 0.6 && weakest < MIN_CONF && (!best || near > best.near)) best = { powerId, tip, near };
+    }
+  }
+  return best && { powerId: best.powerId, tip: best.tip };
+}
+
+/** How fast the fingers are changing shape, per second. A settled hand stays below about 1. */
+export function shapeSpeed(a: Shape, b: Shape, dt: number) {
+  const fingers = Math.max(...a.ext.map((e, i) => Math.abs(e - b.ext[i])));
+  return Math.max(fingers, Math.abs(a.tipGap - b.tipGap)) / Math.max(dt, 0.008);
 }
 
 /* ------------------------------ k-NN model ------------------------------ */

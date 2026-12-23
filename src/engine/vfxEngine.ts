@@ -8,7 +8,7 @@ import { TRAVEL } from './battleEngine';
 import { HAND_BONES, palmCenter, palmSize } from './gestureClassifier';
 import { TAU, clamp, easeOut, easeOutBack, lerp, rand, rgba, seeded } from './math';
 import type { Face, Hand, Palette, Pt, VfxKind } from './types';
-import { beam, burst, disc, glow, inkText, lightning, polygon, ring, speedLines, type Ctx, type V2 } from './vfx/draw';
+import { beam, burst, disc, glow, inkText, lightning, polygon, ring, speedLines, swoosh, type Ctx, type V2 } from './vfx/draw';
 import { createEffect, sphere, type Anchor, type Effect, type ImpactKind, type Stage } from './vfx/effects';
 import { Particles } from './vfx/particles';
 
@@ -75,7 +75,7 @@ export class VfxEngine implements Stage {
   private slowLeft = 0;
   private dimTarget = 0;
   private dimNow = 0;
-  private impacts: { kind: ImpactKind; left: number; max: number }[] = [];
+  private impacts: { kind: ImpactKind; left: number; max: number; at?: { x: number; y: number; color: string } }[] = [];
   private pulses: Pulse[] = [];
   private texts: DamageText[] = [];
   private titles: TitleCard[] = [];
@@ -149,6 +149,8 @@ export class VfxEngine implements Stage {
     if (face) {
       const t = this.px(face.top);
       const f = this.px(face.center);
+      const chin = this.px(face.chin);
+      a.mouth = { x: lerp(f.x, chin.x, 0.5), y: lerp(f.y, chin.y, 0.5) };
       a.body = { x: f.x, top: t.y - this.len(face.height) * 0.12, head: this.len(face.height) * 1.12, hasFace: true };
     }
     return a;
@@ -159,10 +161,10 @@ export class VfxEngine implements Stage {
   shake(amount: number) {
     this.trauma = Math.max(this.trauma, this.reduced ? amount * 0.15 : amount);
   }
-  impact(kind: ImpactKind, seconds: number) {
+  impact(kind: ImpactKind, seconds: number, at?: { x: number; y: number; color: string }) {
     // Full-frame flashes are skipped for people who ask for reduced motion.
     if (this.reduced && kind !== 'border') return;
-    this.impacts.push({ kind, left: seconds, max: seconds });
+    this.impacts.push({ kind, left: seconds, max: seconds, at });
   }
   dim(amount: number) {
     this.dimTarget = Math.max(this.dimTarget, amount);
@@ -464,26 +466,28 @@ export class VfxEngine implements Stage {
     const mine = hands.filter((q) => c.handIds.includes(q.id));
     if (!mine.length || c.progress <= 0.04 || c.progress >= 1) return;
     const a = this.anchorFor(mine, null);
+    const k = c.progress;
     const r = a.s * (mine.length > 1 ? 1.9 : 1.55);
+    const seed = Math.floor(this.time * 14);
     ctx.save();
-    ctx.lineCap = 'butt';
-    ring(ctx, a.x, a.y, r, 1.5, 'rgba(255,255,255,0.35)');
-    ctx.strokeStyle = c.color;
-    ctx.lineWidth = Math.max(4, a.s * 0.1);
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * c.progress);
-    ctx.stroke();
-    // Reticle ticks close in as the hold completes.
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    const q = r * lerp(1.5, 1.12, c.progress);
-    ctx.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const t = (i / 4) * TAU + Math.PI / 4;
-      ctx.moveTo(a.x + Math.cos(t) * q, a.y + Math.sin(t) * q);
-      ctx.lineTo(a.x + Math.cos(t) * (q + a.s * 0.22), a.y + Math.sin(t) * (q + a.s * 0.22));
+    // Wind-up: energy is pulled into the hand, faster and tighter as the hold completes.
+    glow(ctx, a.x, a.y, r * lerp(1, 2.6, k), c.color, 0.35 + 0.5 * k);
+    for (let i = 0; i < 9; i++) {
+      const rnd = seeded(i * 7 + 3);
+      const u = (rnd() + this.time * (1.6 + k * 1.6)) % 1;
+      const q = r * lerp(3.4, 0.7, u * u);
+      const from = i * 0.72 + u * 2.6;
+      swoosh(ctx, a.x, a.y, q, from, 0.75, a.s * lerp(0.04, 0.2, u), i % 3 ? c.color : '#ffffff', { grow: -0.32 });
     }
-    ctx.stroke();
+    // The ring closes like one brush stroke.
+    ring(ctx, a.x, a.y, r, 1.5, 'rgba(255,255,255,0.35)');
+    swoosh(ctx, a.x, a.y, r, -Math.PI / 2, TAU * k, a.s * 0.34, '#0A0A0C', { belly: 0.85 });
+    swoosh(ctx, a.x, a.y, r, -Math.PI / 2, TAU * k, a.s * 0.2, c.color, { belly: 0.85 });
+    if (k > 0.55) {
+      burst(ctx, a.x, a.y, r * lerp(0.4, 1, k), 9, seed + 1, 0.3);
+      ctx.fillStyle = rgba('#ffffff', (k - 0.55) * 0.9);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -706,6 +710,28 @@ export class VfxEngine implements Stage {
     this.titles = this.titles.filter((t) => t.t < t.life);
   }
 
+  /** The drawn impact frame: ink wedges on white, then the same frame flipped to black and colour. */
+  private drawInkFrame(ctx: Ctx, k: number, at: { x: number; y: number; color: string }) {
+    const { w, h } = this;
+    const flip = k < 0.5;
+    ctx.globalCompositeOperation = 'saturation';
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = flip ? 'multiply' : 'color-dodge';
+    ctx.fillStyle = flip ? '#3a3a3a' : '#c4c4c4';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+    const seed = flip ? 31 : 12;
+    speedLines(ctx, w, h, at, { count: 46, inner: h * 0.3, color: flip ? at.color : '#0A0A0C', seed, alpha: 1, width: 0.075 });
+    speedLines(ctx, w, h, at, { count: 90, inner: h * 0.2, color: flip ? '#ffffff' : '#0A0A0C', seed: seed + 5, alpha: 1, width: 0.012 });
+    burst(ctx, at.x, at.y, h * 0.3, 13, seed, 0.42);
+    ctx.fillStyle = flip ? at.color : '#0A0A0C';
+    ctx.fill();
+    burst(ctx, at.x, at.y, h * 0.23, 13, seed, 0.42);
+    ctx.fillStyle = flip ? '#0A0A0C' : '#ffffff';
+    ctx.fill();
+  }
+
   private drawImpacts(ctx: Ctx, dt: number) {
     if (!this.impacts.length) return;
     const { w, h } = this;
@@ -732,6 +758,8 @@ export class VfxEngine implements Stage {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, w, h);
         }
+      } else if (i.kind === 'ink') {
+        this.drawInkFrame(ctx, k, i.at ?? { x: w / 2, y: h / 2, color: '#ffffff' });
       } else if (i.kind === 'chroma') {
         const d = w * 0.014 * (0.4 + k);
         for (const [c, tint] of [[this.tmpA, '#ff0030'], [this.tmpB, '#00ffcf']] as const) {

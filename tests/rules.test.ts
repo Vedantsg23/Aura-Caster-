@@ -37,6 +37,17 @@ describe('charging', () => {
   });
 });
 
+describe('settling', () => {
+  it('does not charge while the fingers are still moving', () => {
+    const t = new ChargeTracker();
+    const m = { powerId: 'chidori', conf: 0.9, handIds: [0] };
+    for (let now = 0; now <= 900; now += 33) expect(t.update(m, now, () => 350, 0)).toBeNull();
+    const fired: (string | null)[] = [];
+    for (let now = 933; now <= 1500; now += 33) fired.push(t.update(m, now, () => 350, 1));
+    expect(fired.filter(Boolean)).toEqual(['chidori']);
+  });
+});
+
 describe('overdrive', () => {
   it('needs three different techniques', () => {
     const o = new OverdriveTracker();

@@ -8,9 +8,9 @@ import { BattleEngine, CpuBrain, energyCost, type Attack, type BattleEvent, type
 import { ChantListener, matchesChant } from './chant';
 import { ChargeTracker, ComboEngine, OverdriveTracker, type SealState } from './comboEngine';
 import { DEMO_MOVES, moveDemoHand, newDemoHand, toHand, type DemoHandState, type DemoStep } from './demoHands';
-import { features, isScouterPose, KnnClassifier, palmCenter, palmSize, resolveSign, type Sample } from './gestureClassifier';
+import { coachSign, features, isScouterPose, KnnClassifier, measure, palmCenter, palmSize, resolveSign, shapeSpeed, type Sample, type Shape } from './gestureClassifier';
 import { openCamera, Tracker, type CameraError } from './handTracking';
-import { clamp, lerp, pick, rand } from './math';
+import { clamp, lerp, pick, rand, smooth } from './math';
 import type { Snapshot } from './mangaExporter';
 import { emptyPack, loadPack, mergePacks, parsePack, savePack, serialisePack, type DojoPack } from './storage';
 import type { Combo, Face, FranchiseFilter, Hand, Power, SignMatch } from './types';
@@ -29,6 +29,13 @@ export interface Banner {
   color: string;
 }
 
+/** Live guidance: what is being read, or what to change. */
+export interface Coach {
+  powerId: string;
+  state: 'try' | 'fix' | 'hold';
+  tip: string;
+}
+
 export interface View {
   status: Status;
   loading: string;
@@ -44,6 +51,9 @@ export interface View {
   fps: number;
   conf: number;
   sign: string;
+  /** Id of the sign being read, for the dock and the coach. */
+  signId: string;
+  coach: Coach | null;
   hands: number;
   coords: string;
   combo: number;
@@ -144,7 +154,7 @@ export class CastSession {
     this.chantEar = new ChantListener((t) => this.onHeard(t), (why) => this.patch({ chant: false, chantNote: why }));
     this.view = {
       status: 'idle', loading: '', error: null, mode, filter: 'ALL', sound: true, skeleton: mode === 'dojo', chant: false, chantNote: '', cpu: false,
-      track: 'off', fps: 0, conf: 0, sign: '', hands: 0, coords: '', combo: 0, overdrive: false, score: 0,
+      track: 'off', fps: 0, conf: 0, sign: '', signId: '', coach: null, hands: 0, coords: '', combo: 0, overdrive: false, score: 0,
       seals: [noSeals(), noSeals()], charge: [0, 0],
       battle: { phase: 'ready', hp: [100, 100], energy: [60, 60], buff: [false, false], timer: 99, winner: null, balance: 0 },
       banner: null, pack: loadPack(), capture: { active: false, count: 0, target: SAMPLE_TARGET, hands: 0 },
@@ -347,6 +357,7 @@ export class CastSession {
       if (this.tracker.update(this.video, now)) {
         this.hands = this.tracker.hands;
         this.faces = this.tracker.faces;
+        this.updateSteady(now);
         this.record(now);
         this.measureRoom();
       }
@@ -398,6 +409,8 @@ export class CastSession {
       fps: this.frames.length,
       conf: m ? Math.round(m.conf * 100) : 0,
       sign: m ? (this.powers.get(m.powerId)?.name ?? '') : '',
+      signId: m?.powerId ?? '',
+      coach: this.coach(now),
       hands: this.hands.length,
       coords: c ? `${c.x.toFixed(2)}, ${c.y.toFixed(2)}` : '',
       combo: this.drives[0].combo(now),
@@ -412,6 +425,48 @@ export class CastSession {
       scan: { ...this.view.scan, active: this.scan.t > 0, level: Math.round(this.scan.level) },
     });
     this.audio.setOverdrive(this.view.overdrive);
+  }
+
+  /** Order in which new players are shown the signs: easiest first. */
+  private static readonly LESSONS = ['chidori', 'rasengan', 'blackflash', 'void', 'saiyan', 'purple', 'kamehameha', 'katon', 'spiritbomb'];
+  private learned = new Set<string>();
+  private quietSince = 0;
+
+  private coach(now: number): Coach | null {
+    if (this.view.status !== 'live' || this.view.mode === 'scouter' || this.view.capture.active) return null;
+    const ch = this.chargers[0];
+    if (ch.sign) {
+      this.quietSince = now;
+      return ch.fired ? null : { powerId: ch.sign, state: 'hold', tip: 'Hold it' };
+    }
+    // Leave room to breathe after a cast and while the hand moves between signs.
+    if (now - this.quietSince < 900 || this.live[0]) return null;
+    const near = coachSign(this.handsOf(0), this.allowed);
+    if (near) return { ...near, state: 'fix' };
+    if (now - this.quietSince < 2500) return null;
+    const next = CastSession.LESSONS.find((id) => !this.learned.has(id) && this.allowed.has(id));
+    return next ? { powerId: next, state: 'try', tip: this.powers.get(next)!.sign } : null;
+  }
+
+  private shapes = new Map<number, Shape>();
+  private shapeAt = 0;
+  private steady = new Map<number, number>();
+
+  /** Notes how settled each hand is, once per camera frame. */
+  private updateSteady(now: number) {
+    const dt = (now - this.shapeAt) / 1000;
+    if (dt < 0.012) return;
+    this.shapeAt = now;
+    const next = new Map<number, Shape>();
+    const steady = new Map<number, number>();
+    for (const h of this.hands) {
+      const s = measure(h);
+      const before = this.shapes.get(h.id);
+      next.set(h.id, s);
+      steady.set(h.id, before ? 1 - smooth(2, 5, shapeSpeed(s, before, dt)) : 0);
+    }
+    this.shapes = next;
+    this.steady = steady;
   }
 
   /* ------------------------------ Players ------------------------------ */
@@ -447,7 +502,7 @@ export class CastSession {
         else if (match?.powerId !== 'kamehameha') this.followThrough[side] = false;
       }
       const before = ch.sign;
-      const cast = ch.update(match, now, (id) => this.powers.get(id)?.chargeMs ?? 350);
+      const cast = ch.update(match, now, (id) => this.powers.get(id)?.chargeMs ?? 350, match ? Math.min(...match.handIds.map((id) => this.steady.get(id) ?? 1)) : 1);
       if (ch.sign !== before) {
         this.audio.chargeStop();
         if (ch.sign && this.mayCast(side)) this.audio.chargeStart((this.powers.get(ch.sign)?.chargeMs ?? 350) / 1000);
@@ -479,6 +534,7 @@ export class CastSession {
   private lockSign(side: Side, id: string, now: number) {
     const power = this.powers.get(id);
     if (!power) return;
+    this.learned.add(id);
     const versus = this.view.mode === 'versus';
     if (versus) {
       if (this.battle.phase !== 'fight') return;

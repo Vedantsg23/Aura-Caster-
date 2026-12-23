@@ -5,7 +5,7 @@
 import { TAU, clamp, easeOut, easeOutBack, lerp, rand, rgba, seeded, smooth } from '../math';
 import type { Palette, VfxKind } from '../types';
 import {
-  beam, boltPath, burst, disc, glow, lightning, ring, seal, speedLines, star4, windLines, type Ctx, type V2,
+  beam, boltPath, burst, disc, glow, lick, lightning, ring, seal, speedLines, swoosh, windLines, type Ctx, type V2,
 } from './draw';
 import type { Particles } from './particles';
 
@@ -18,6 +18,8 @@ export interface Anchor {
   wrist: V2;
   index: V2;
   middle: V2;
+  /** Only known when a face is tracked. */
+  mouth?: V2;
   /** Body box, estimated from the face when it is visible. */
   body: { x: number; top: number; head: number; hasFace: boolean };
 }
@@ -27,11 +29,13 @@ export interface Stage {
   h: number;
   fx: Particles;
   shake(amount: number): void;
-  impact(kind: ImpactKind, seconds: number): void;
+  /** `at` centres drawn impact frames on the hand. */
+  impact(kind: ImpactKind, seconds: number, at?: { x: number; y: number; color: string }): void;
+  hitstop(seconds: number): void;
   dim(amount: number): void;
   pulse(x: number, y: number, color: string, size: number): void;
 }
-export type ImpactKind = 'invert' | 'mono' | 'chroma' | 'white' | 'border';
+export type ImpactKind = 'invert' | 'mono' | 'chroma' | 'white' | 'border' | 'ink';
 
 export interface EffectOptions {
   anchor: () => Anchor;
@@ -44,6 +48,15 @@ export interface EffectOptions {
 
 /** Frame index at animation speed. Drawing "on twos" gives the hand-drawn flicker. */
 const step = (t: number, fps = 14) => Math.floor(t * fps);
+/** Time rounded to animation frames, so whole shapes move on twos. */
+const onTwos = (t: number, fps = 14) => Math.floor(t * fps) / fps;
+
+const INK = '#0A0A0C';
+/** The hit itself: a drawn ink frame on the hand, held for a beat. */
+function strike(s: Stage, at: V2, color: string, seconds = 0.1) {
+  s.impact('ink', seconds, { x: at.x, y: at.y, color });
+  s.hitstop(seconds);
+}
 
 export abstract class Effect {
   t = 0;
@@ -98,48 +111,64 @@ export class InfiniteVoid extends Effect {
   });
 
   protected enter(s: Stage) {
-    s.impact('invert', 0.07);
-    s.shake(14);
+    const { x, y } = this.o.anchor();
+    strike(s, { x, y }, this.o.palette.main, 0.12);
+    s.shake(18);
   }
   protected tick(_dt: number, s: Stage) {
     s.dim(0.72 * this.a * smooth(0, 0.4, this.t));
   }
   back(c: Ctx, s: Stage) {
-    const { x, y } = this.o.anchor();
+    const p = this.o.anchor();
     const { main, accent, core } = this.o.palette;
-    const R = Math.min(s.w, s.h) * 0.8 * this.o.size * easeOut(this.t / 0.8);
+    // The domain opens behind the caster's head, with the hand sign in front of it.
+    const x = p.body.x;
+    const y = p.body.hasFace ? p.body.top + p.body.head * 0.5 : p.y;
+    const open = easeOut(this.t / 0.7);
+    const R = s.h * 0.34 * this.o.size * open;
+    const far = Math.hypot(s.w, s.h);
+    const tt = onTwos(this.t, 16);
     c.save();
     c.globalAlpha = this.a;
-    const g = c.createRadialGradient(x, y, 0, x, y, Math.max(1, R * 1.5));
-    g.addColorStop(0, rgba(main, 0.95));
-    g.addColorStop(0.18, 'rgba(22,6,48,0.96)');
-    g.addColorStop(0.6, 'rgba(8,4,24,0.9)');
-    g.addColorStop(1, 'rgba(4,2,14,0)');
+    c.beginPath();
+    c.arc(x, y, far * open, 0, TAU);
+    c.clip();
+    const g = c.createRadialGradient(x, y, R * 0.8, x, y, far * 0.75);
+    g.addColorStop(0, '#2B0B63');
+    g.addColorStop(0.3, '#12052E');
+    g.addColorStop(1, '#030108');
     c.fillStyle = g;
     c.fillRect(0, 0, s.w, s.h);
-    // Barrier rings race outward and thin as they go.
-    for (let i = 0; i < 6; i++) {
-      const k = (i / 6 + this.t * 0.16) % 1;
-      const r = R * (0.15 + k * 1.05);
-      ring(c, x, y, r, lerp(R * 0.05, 2, k), rgba(i % 2 ? main : accent, 0.9 * (1 - k)));
-      ring(c, x, y, r + R * 0.018, 1.5, rgba(core, 0.5 * (1 - k)));
-    }
-    seal(c, x, y, R * 0.46, this.t * 0.35, core, 0.75);
-    seal(c, x, y, R * 0.8, -this.t * 0.22, accent, 0.6);
-    seal(c, x, y, R * 1.12, this.t * 0.12, main, 0.5, false);
-    // Starlight dust, drifting and slightly streaked away from the centre.
-    c.fillStyle = core;
+    glow(c, x - s.w * 0.28, y - s.h * 0.1, s.h * 0.75, main, 0.5);
+    glow(c, x + s.w * 0.3, y + s.h * 0.24, s.h * 0.62, '#2F6BFF', 0.42);
+    // Stars fall outward and stretch into streaks with speed.
     for (const d of this.dust) {
-      const a = d.a + this.t * d.v;
-      const r = R * 1.25 * ((d.d + this.t * d.v * 0.5) % 1.05);
-      const px = x + Math.cos(a) * r;
-      const py = y + Math.sin(a) * r;
-      c.globalAlpha = this.a * (0.35 + 0.65 * Math.abs(Math.sin(this.t * 3 + d.a * 9)));
-      if (d.s > 2.1) {
-        star4(c, px, py, d.s * 4, 0);
-        c.fill();
-      } else c.fillRect(px, py, d.s * 1.4, d.s * 1.4);
+      const u = (d.d + this.t * (0.12 + d.v * 2.4)) % 1;
+      const r = R * 1.1 + u * u * far * 0.75;
+      const ca = Math.cos(d.a);
+      const sa = Math.sin(d.a);
+      const len = (6 + u * u * s.h * 0.2) * (this.t < 0.9 ? 2.4 : 1);
+      const w = d.s * (0.5 + u * 1.7);
+      c.fillStyle = d.s > 1.9 ? accent : core;
+      c.globalAlpha = this.a * clamp(u * 5);
+      c.beginPath();
+      c.moveTo(x + ca * r, y + sa * r);
+      c.lineTo(x + ca * (r + len) - sa * w, y + sa * (r + len) + ca * w);
+      c.lineTo(x + ca * (r + len) + sa * w, y + sa * (r + len) - ca * w);
+      c.fill();
     }
+    c.globalAlpha = this.a;
+    // Brushed light circling a hole with nothing in it.
+    glow(c, x, y, R * 2.7, main, 0.95);
+    for (let i = 0; i < 16; i++) {
+      const rnd = seeded(i + 11);
+      const r = R * (1.02 + rnd() * 0.42);
+      const from = rnd() * TAU + tt * (1.5 + rnd() * 1.6);
+      swoosh(c, x, y, r, from, 1.2 + rnd() * 1.9, R * (0.05 + rnd() * 0.13), [core, accent, main][i % 3], { grow: 0.1 });
+    }
+    disc(c, x, y, R * 1.02, '#020005');
+    ring(c, x, y, R * 1.02, R * 0.035, core);
+    seal(c, x, y, R * 1.85, this.t * 0.22, accent, 0.4 * open);
     c.restore();
   }
   front(c: Ctx) {
@@ -163,9 +192,9 @@ export class HollowPurple extends Effect {
     s.dim(0.4 * this.a);
     if (!this.hit && this.t >= HollowPurple.JOIN) {
       this.hit = true;
-      s.impact('invert', 0.05);
-      s.impact('chroma', 0.16);
-      s.shake(26);
+      strike(s, { x, y }, this.o.palette.main, 0.13);
+      s.impact('chroma', 0.24);
+      s.shake(34);
       s.pulse(x, y, this.o.palette.main, 3.4);
       s.fx.explode(x, y, 46, s.h * 1.7, [this.o.palette.main, '#ffffff', '#0A0A0C'], 'streak', s.h * 0.012, 0.8);
     }
@@ -195,7 +224,8 @@ export class HollowPurple extends Effect {
         { spread: r * 0.25, width: 2.5, color: main, seed: step(this.t, 18) + 1 });
     } else {
       const k = this.t - HollowPurple.JOIN;
-      const r = p.s * (1.75 + 0.12 * Math.sin(this.t * 16)) * this.o.size * easeOutBack(k / 0.3);
+      // Letting go fires it: it rushes the camera and is gone.
+      const r = p.s * (1.75 + 0.12 * Math.sin(this.t * 16)) * this.o.size * easeOutBack(k / 0.3) * (1 + Math.pow(1 - this.a, 2) * 7);
       glow(c, p.x, y, r * 2.6, main, 0.95);
       const seed = step(this.t, 16);
       // Black bolts sit under violet ones, so they stay visible against any background.
@@ -207,19 +237,41 @@ export class HollowPurple extends Effect {
         const to = { x: p.x + Math.cos(a + 0.35) * len, y: y + Math.sin(a + 0.35) * len };
         lightning(c, from, to, { spread: r * 0.24, width: 3.4, color: i % 2 ? '#0A0A0C' : main, core: i % 2 ? '#0A0A0C' : core, seed: seed * 7 + i, additive: i % 2 === 0, branches: 1 });
       }
-      disc(c, p.x, y, r * 1.05, '#1B0638');
-      disc(c, p.x, y, r * 0.98, '#6D1FC4');
-      disc(c, p.x - r * 0.05, y - r * 0.05, r * 0.82, main);
-      disc(c, p.x - r * 0.12, y - r * 0.12, r * 0.56, '#D8B4FE');
-      disc(c, p.x - r * 0.15, y - r * 0.15, r * 0.32, core);
-      c.strokeStyle = rgba(core, 0.85);
-      c.lineCap = 'round';
-      for (let i = 0; i < 4; i++) {
-        c.lineWidth = r * 0.05;
-        c.beginPath();
-        c.ellipse(p.x, y, r * 1.02, r * (0.25 + i * 0.13), this.t * 3 + i * 0.8, this.t * 8 + i, this.t * 8 + i + 1.5);
-        c.stroke();
+      const tt = onTwos(this.t, 16);
+      // Space folds in around it.
+      for (let i = 0; i < 8; i++) {
+        const u = (tt * 1.4 + i / 8) % 1;
+        swoosh(c, p.x, y, r * lerp(2.5, 1.05, u), i * 0.8 + u * 3, 1.5, r * 0.16 * u, i % 2 ? INK : rgba(main, u), { grow: -0.2 });
       }
+      // The edge boils, so it never looks like a clean circle.
+      const edge = (k: number, fill: string, wob: number, sd: number) => {
+        const rnd = seeded(sd);
+        const n = 22;
+        const pts = Array.from({ length: n }, (_, i) => {
+          const a = (i / n) * TAU;
+          const q = r * k * (1 + (rnd() - 0.4) * wob);
+          return { x: p.x + Math.cos(a) * q, y: y + Math.sin(a) * q };
+        });
+        c.fillStyle = fill;
+        c.beginPath();
+        pts.forEach((q, i) => {
+          const m = pts[(i + 1) % n];
+          c[i ? 'quadraticCurveTo' : 'moveTo'](q.x, q.y, (q.x + m.x) / 2, (q.y + m.y) / 2);
+        });
+        c.closePath();
+        c.fill();
+      };
+      edge(1.1, INK, 0.16, seed + 1);
+      edge(1.02, '#5B13B8', 0.12, seed + 2);
+      edge(0.86, main, 0.08, seed + 3);
+      for (let i = 0; i < 9; i++) {
+        const rnd = seeded(i + 60);
+        swoosh(c, p.x, y, r * (0.94 - i * 0.07), rnd() * TAU + tt * (7 + i), 1.6 + rnd(), r * 0.13, [core, '#5B13B8', '#D8B4FE'][i % 3], { flat: 0.5 + rnd() * 0.5, tilt: rnd() * 3, grow: -0.2 });
+      }
+      glow(c, p.x, y, r * 0.95, core, 1);
+      c.fillStyle = core;
+      burst(c, p.x, y, r * 0.46, 10, seed + 4, 0.55);
+      c.fill();
       speedLines(c, s.w, s.h, { x: p.x, y }, { count: 70, inner: s.h * 0.5, color: core, seed: seed + 3, alpha: 0.35 * clamp(1.2 - k) });
     }
     c.restore();
@@ -239,9 +291,9 @@ export class BlackFlash extends Effect {
 
   protected enter(s: Stage) {
     const { x, y, s: palm } = this.o.anchor();
-    s.impact('border', 0.22);
-    s.impact('chroma', 0.12);
-    s.impact('mono', 0.09);
+    s.impact('border', 0.24);
+    s.impact('chroma', 0.16);
+    strike(s, { x, y }, this.o.palette.main, 0.14);
     s.shake(34);
     s.pulse(x, y, this.o.palette.main, 3);
     s.fx.explode(x, y, 50, s.h * 2, [this.o.palette.main, '#0A0A0C', '#ffffff'], 'streak', palm * 0.16, 0.6);
@@ -296,9 +348,9 @@ export class Rasengan extends Effect {
 
   protected enter(s: Stage) {
     const { x, y, s: palm } = this.o.anchor();
-    s.impact('white', 0.05);
-    s.shake(9);
-    s.pulse(x, y, this.o.palette.main, 2);
+    strike(s, { x, y }, this.o.palette.main, 0.08);
+    s.shake(14);
+    s.pulse(x, y, this.o.palette.main, 3);
     s.fx.explode(x, y, 26, palm * 9, [this.o.palette.main, this.o.palette.core], 'streak', palm * 0.12);
   }
   protected tick(_dt: number, s: Stage) {
@@ -312,11 +364,20 @@ export class Rasengan extends Effect {
       });
     }
   }
-  front(c: Ctx) {
+  front(c: Ctx, s: Stage) {
     const p = this.o.anchor();
+    const S = p.s * this.o.size;
+    // Letting go makes it swell and tear open.
+    const r = S * 1.3 * easeOutBack(this.t / 0.35) * (1 + (1 - this.a) * 1.6);
     c.save();
     c.globalAlpha = this.a;
-    sphere(c, p.x, p.y, p.s * 1.25 * this.o.size * easeOutBack(this.t / 0.35), this.t, this.o.palette);
+    speedLines(c, s.w, s.h, p, { count: 54, inner: s.h * 0.5, color: this.o.palette.core, seed: step(this.t, 14), alpha: 0.45 * clamp(1 - this.t * 0.7) });
+    // Wide rings of wind sweep around the forearm.
+    for (let i = 0; i < 4; i++) {
+      const k = (onTwos(this.t, 18) * 1.3 + i / 4) % 1;
+      swoosh(c, p.x, p.y, r * (1.3 + k * 1.5), k * 5 + i * 1.7, 2.4, r * 0.13 * (1 - k), rgba(i % 2 ? this.o.palette.core : this.o.palette.main, 0.9 * (1 - k)), { flat: 0.36, tilt: -0.25, grow: 0.15 });
+    }
+    sphere(c, p.x, p.y, r, this.t, this.o.palette);
     c.restore();
   }
 }
@@ -324,43 +385,39 @@ export class Rasengan extends Effect {
 export function sphere(c: Ctx, x: number, y: number, r: number, t: number, pal: Palette) {
   if (r <= 1) return;
   const { main, accent, core } = pal;
-  glow(c, x, y, r * 2.9, main, 0.8);
-  // Hard colour steps instead of a smooth gradient.
-  disc(c, x, y, r, rgba(accent, 0.55));
-  disc(c, x, y, r * 0.9, rgba(main, 0.7));
-  disc(c, x - r * 0.04, y - r * 0.04, r * 0.66, rgba(core, 0.45));
-  c.save();
-  c.lineCap = 'round';
-  for (let i = 0; i < 6; i++) {
-    const rot = i * 1.05 + t * (i % 2 ? 2.4 : -2);
-    const start = t * (9 + i) + i * 2;
-    const flat = 0.22 + (i % 3) * 0.2;
-    // Taper each ribbon with three overlapping strokes.
-    for (let k = 0; k < 3; k++) {
-      c.strokeStyle = k === 2 ? core : i % 2 ? main : accent;
-      c.globalAlpha *= k === 2 ? 1 : 0.85;
-      c.lineWidth = r * [0.15, 0.1, 0.045][k];
-      c.beginPath();
-      c.ellipse(x, y, r * 0.92, r * flat, rot, start + k * 0.35, start + 2.3 - k * 0.25);
-      c.stroke();
-    }
-  }
-  c.restore();
-  c.save();
-  c.strokeStyle = core;
-  c.lineCap = 'round';
+  const tt = onTwos(t, 18);
+  glow(c, x, y, r * 3, main, 0.85);
+  // Wind torn loose from the ball: ink first, colour on top.
   for (let i = 0; i < 7; i++) {
-    const a = t * (7 + i * 0.5) + i * 0.9;
-    c.lineWidth = Math.max(1, r * 0.03);
-    c.globalAlpha *= 0.9;
-    c.beginPath();
-    c.arc(x, y, r * (1.08 + (i % 4) * 0.12), a, a + 0.75);
-    c.stroke();
+    const rnd = seeded(i + 21);
+    const from = rnd() * TAU + tt * (6 + rnd() * 5);
+    const q = r * (1.1 + rnd() * 0.42);
+    const w = r * (0.07 + rnd() * 0.09);
+    swoosh(c, x, y, q, from, 1.1 + rnd(), w * 1.7, INK, { grow: 0.12 });
+    swoosh(c, x, y, q, from, 1.1 + rnd(), w, i % 3 ? main : core, { grow: 0.12 });
+  }
+  disc(c, x, y, r * 1.045, INK);
+  disc(c, x, y, r, accent);
+  c.save();
+  c.beginPath();
+  c.arc(x, y, r, 0, TAU);
+  c.clip();
+  // A shade that stays on one side makes it read as a ball.
+  disc(c, x - r * 0.1, y - r * 0.12, r * 0.93, main);
+  // Currents wrap the ball in tilted bands and collapse toward the core.
+  for (let i = 0; i < 13; i++) {
+    const rnd = seeded(i + 5);
+    const q = r * (0.98 - i * 0.055);
+    const dir = i % 4 === 3 ? -1 : 1;
+    swoosh(c, x, y, q, rnd() * TAU + tt * dir * (8 + i * 1.3), dir * (1.7 + rnd() * 1.4), r * (0.2 - i * 0.008), i % 3 === 0 ? core : i % 3 === 1 ? rgba(accent, 0.9) : rgba(core, 0.6),
+      { flat: 0.42 + rnd() * 0.55, tilt: rnd() * Math.PI, grow: -0.24 });
   }
   c.restore();
-  glow(c, x, y, r * 0.95, core, 0.9);
-  disc(c, x, y, r * (0.27 + 0.03 * Math.sin(t * 30)), core);
-  ring(c, x, y, r, Math.max(1.5, r * 0.035), rgba(core, 0.9));
+  glow(c, x, y, r * 1.1, core, 0.95);
+  c.fillStyle = core;
+  burst(c, x, y, r * 0.52, 9, step(t, 16) + 1, 0.5);
+  c.fill();
+  swoosh(c, x, y, r * 0.86, 3.5, 1.2, r * 0.09, '#ffffff', { belly: 0.5 });
 }
 
 /** Fractal arcs between wrist and fingertips. Also used for custom Lightning techniques. */
@@ -370,12 +427,14 @@ export class Chidori extends Effect {
 
   protected enter(s: Stage) {
     const p = this.o.anchor();
-    s.impact('invert', 0.05);
-    s.shake(16);
+    strike(s, p.index, this.o.palette.main);
+    s.shake(20);
     s.pulse(p.index.x, p.index.y, this.o.palette.main, 2.2);
   }
   protected tick(_dt: number, s: Stage) {
     const p = this.o.anchor();
+    s.dim(0.5 * this.a);
+    s.shake(3 * this.a);
     if (Math.random() < 0.85) {
       const a = rand(0, TAU);
       s.fx.add({
@@ -389,107 +448,117 @@ export class Chidori extends Effect {
     const { main, accent, core } = this.o.palette;
     const seed = step(this.t, 20) + 1;
     const tip = { x: (p.index.x + p.middle.x) / 2, y: (p.index.y + p.middle.y) / 2 };
-    const flick = seeded(seed)() * 0.35 + 0.65;
+    const flick = seeded(seed)() * 0.3 + 0.75;
     const S = p.s * this.o.size;
     c.save();
     c.globalAlpha = this.a;
-    glow(c, tip.x, tip.y, S * 4.2, main, flick);
-    glow(c, tip.x, tip.y, S * 1.7, core, flick);
-    const w = Math.max(2, S * 0.045);
-    lightning(c, p.wrist, p.index, { spread: S * 0.5, width: w, color: main, core, seed, branches: 2 });
-    lightning(c, p.wrist, p.middle, { spread: S * 0.5, width: w, color: accent, core, seed: seed + 40, branches: 2 });
-    lightning(c, p.index, p.middle, { spread: S * 0.35, width: w, color: main, core, seed: seed + 80, branches: 3 });
-    for (let i = 0; i < 8; i++) {
-      const rnd = seeded(seed * 5 + i);
-      const a = rnd() * TAU;
-      const len = S * (1.6 + rnd() * 3.4);
+    glow(c, tip.x, tip.y, S * 6, main, flick);
+    glow(c, tip.x, tip.y, S * 2.2, core, flick);
+    const w = Math.max(2, S * 0.05);
+    // Current crawls up the forearm and round the hand.
+    const arm = { x: p.wrist.x + (p.wrist.x - p.middle.x) * 0.9, y: p.wrist.y + (p.wrist.y - p.middle.y) * 0.9 };
+    for (let i = 0; i < 3; i++) {
+      const off = (i - 1) * S * 0.35;
+      lightning(c, { x: arm.x + off, y: arm.y }, { x: tip.x + off * 0.5, y: tip.y }, { spread: S * 0.55, width: w * (i === 1 ? 1 : 0.7), color: i === 1 ? main : accent, core, seed: seed + i * 40, branches: 3, ink: rgba(INK, 0.55) });
+    }
+    // Long arcs jump out, hold for a couple of frames, then jump somewhere else.
+    for (let i = 0; i < 10; i++) {
+      const rnd = seeded(step(this.t + i * 0.031, 10) * 5 + i);
+      const a = (i / 10) * TAU + rnd();
+      const len = S * (1.8 + rnd() * rnd() * 7);
       lightning(c, tip, { x: tip.x + Math.cos(a) * len, y: tip.y + Math.sin(a) * len }, {
-        spread: len * 0.2, width: w * (0.6 + rnd() * 0.8), color: i % 2 ? main : accent, core, seed: seed * 5 + i, branches: 2,
+        spread: len * 0.2, width: w * (0.6 + rnd()), color: i % 2 ? main : accent, core, seed: seed * 5 + i, branches: 3, ink: rgba(INK, 0.6),
       });
     }
-    // Hand-drawn flash star at the fingertips.
-    c.fillStyle = core;
-    burst(c, tip.x, tip.y, S * 0.75 * flick, 8, seed, 0.28);
-    c.fill();
+    // A jagged ball of light at the fingertips: ink, colour, white.
+    for (const [k, fill, n] of [[1.5, INK, 0], [1.38, main, 0], [1.02, accent, 1], [0.78, core, 2]] as const) {
+      c.fillStyle = fill;
+      burst(c, tip.x, tip.y, S * k * flick, 11, seed + n, 0.46);
+      c.fill();
+    }
     speedLines(c, s.w, s.h, tip, { count: 60, inner: s.h * 0.55, color: core, seed, alpha: 0.4 * clamp(1 - this.t) });
     c.restore();
   }
 }
 
-interface Blob { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number }
-
-/** Stepped-band flames: one blob list painted three times, each pass smaller and hotter. */
+/** Breath of fire: a cone from the mouth, or from the fingertips when no face is tracked, that feeds a rolling fireball. */
 export class Katon extends Effect {
-  protected life = 2.4;
-  protected out = 0.3;
-  private blobs: Blob[] = [];
-  private emit = 0;
+  protected life = 2.6;
+  protected out = 0.45;
 
-  protected enter(s: Stage) {
+  private source() {
     const p = this.o.anchor();
-    s.impact('white', 0.05);
-    s.shake(14);
-    s.pulse(p.x, p.y, this.o.palette.main, 2.4);
+    return p.mouth ?? { x: p.x, y: p.y - p.s * 0.7 };
   }
-  protected tick(dt: number, s: Stage) {
-    const p = this.o.anchor();
-    const S = p.s * this.o.size;
-    if (this.a >= 1) this.emit += dt * 85;
-    const lean = this.o.dir * 0.55;
-    while (this.emit > 1) {
-      this.emit--;
-      const life = rand(0.45, 0.95);
-      this.blobs.push({
-        x: p.x + rand(-0.45, 0.45) * S, y: p.y - S * 0.5 + rand(-0.2, 0.2) * S,
-        vx: (rand(-1.6, 1.6) + lean * 5) * S, vy: -rand(4, 9.5) * S, r: rand(0.5, 1) * S, life, max: life,
+  private ball(s: Stage) {
+    const from = this.source();
+    const grow = easeOut((this.t - 0.12) / 0.8);
+    // Once the breath stops, the ball rolls on out of the frame.
+    const away = (1 - this.a) * s.w * 0.4;
+    const R = s.h * 0.25 * this.o.size * grow;
+    return { x: from.x + this.o.dir * (s.h * 0.62 * grow + away), y: from.y + s.h * 0.04 * grow, R, from, grow };
+  }
+  protected enter(s: Stage) {
+    const at = this.source();
+    strike(s, at, this.o.palette.main);
+    s.shake(20);
+    s.pulse(at.x, at.y, this.o.palette.main, 3);
+  }
+  protected tick(_dt: number, s: Stage) {
+    const { x, y, R } = this.ball(s);
+    s.dim(0.45 * this.a);
+    s.shake(5 * this.a);
+    for (let i = 0; i < 2; i++) {
+      const a = rand(0, TAU);
+      s.fx.add({
+        x: x + Math.cos(a) * R, y: y + Math.sin(a) * R, vx: Math.cos(a) * 260 + this.o.dir * 120, vy: -rand(160, 620),
+        color: Math.random() < 0.6 ? this.o.palette.core : this.o.palette.main, size: rand(6, 13), life: 0.8, shape: 'streak', drag: 0.6,
       });
     }
-    for (const b of this.blobs) {
-      b.life -= dt;
-      b.x += (b.vx + Math.sin(b.life * 16 + b.r) * S * 1.6) * dt;
-      b.y += b.vy * dt;
-      b.vy *= 1 - dt * 0.7;
-    }
-    this.blobs = this.blobs.filter((b) => b.life > 0);
-    if (Math.random() < 0.5) {
-      s.fx.add({ x: p.x + rand(-1, 1) * S + lean * S * 2, y: p.y - S * rand(2, 4), vx: rand(-60, 60), vy: -rand(120, 420), color: this.o.palette.core, size: rand(2, 5), life: 0.9, shape: 'dot' });
-    }
-    if (Math.random() < 0.16) {
-      s.fx.add({ x: p.x + rand(-1, 1) * S + lean * S * 3, y: p.y - S * 4.6, vx: rand(-40, 40), vy: -rand(60, 150), color: '#3B3038', size: S * rand(0.3, 0.6), life: 1, shape: 'puff' });
+    if (Math.random() < 0.3) {
+      s.fx.add({ x: x + rand(-0.7, 0.7) * R, y: y - R * 1.1, vx: rand(-60, 60) - this.o.dir * 60, vy: -rand(90, 220), color: '#3B2A2E', size: R * rand(0.12, 0.26), life: 1.1, shape: 'puff' });
     }
   }
-  front(c: Ctx) {
-    const p = this.o.anchor();
+  front(c: Ctx, s: Stage) {
     const { main, accent, core } = this.o.palette;
-    const S = p.s * this.o.size;
+    const { x, y, R, from, grow } = this.ball(s);
+    if (R < 2) return;
+    const tt = onTwos(this.t, 14);
+    const dir = this.o.dir;
     c.save();
     c.globalAlpha = this.a;
-    glow(c, p.x, p.y - S * 1.8, S * 6, main, 0.7);
-    flameBands(c, this.blobs, [
-      ['#0A0A0C', 1.1, 0], [accent, 1, 0], [main, 0.78, 0.08], [core, 0.5, 0.3], ['#FFFBE0', 0.26, 0.5],
-    ]);
-    c.restore();
-  }
-}
-
-function flameBands(c: Ctx, blobs: Blob[], bands: [string, number, number][]) {
-  for (const [color, scale, minLife] of bands) {
-    c.fillStyle = color;
-    c.beginPath();
-    for (const b of blobs) {
-      const k = b.life / b.max;
-      if (k < minLife) continue;
-      const r = b.r * scale * Math.min(1, (1 - k) * 6 + 0.35) * Math.pow(k, 0.7);
-      if (r < 1) continue;
-      // Teardrop pointing along the direction of travel.
-      const a = Math.atan2(b.vy, b.vx);
-      const tx = b.x + Math.cos(a) * r * 2.1;
-      const ty = b.y + Math.sin(a) * r * 2.1;
-      c.moveTo(tx, ty);
-      c.arc(b.x, b.y, r, a + 1.05, a - 1.05 + TAU);
-      c.closePath();
+    glow(c, x, y, R * 3.6, main, 0.85);
+    glow(c, from.x, from.y, R * 1.2, core, 0.6 * grow);
+    speedLines(c, s.w, s.h, { x, y }, { count: 50, inner: s.h * 0.52, color: core, seed: step(this.t, 14), alpha: 0.35 });
+    const bands = [[INK, 1.09], [accent, 1], [main, 0.8], [core, 0.56], ['#FFFBE0', 0.3]] as const;
+    const heading = Math.atan2(y - from.y, x - from.x);
+    for (const [fill, k] of bands) {
+      // The breath: overlapping licks that widen toward the ball.
+      for (let i = 0; i < 7; i++) {
+        const u = (tt * 2.6 + i / 7) % 1;
+        const d = Math.hypot(x - from.x, y - from.y);
+        const w = lerp(R * 0.12, R * 0.95, u) * k;
+        lick(c, from.x + Math.cos(heading) * d * u * 0.75, from.y + Math.sin(heading) * d * u * 0.75, heading + Math.sin(i * 2.4 + tt * 9) * 0.16, d * 0.42, w, Math.sin(i + tt * 12) * w * 0.4, fill);
+      }
+      // Flames peel off the ball and whip up and back.
+      const n = 17;
+      for (let i = 0; i < n; i++) {
+        const rnd = seeded(i * 3 + 9);
+        const a = (i / n) * TAU + tt * dir * 1.5;
+        const up = Math.max(0, -Math.sin(a));
+        const pulse = 0.5 + 0.5 * Math.sin(tt * (9 + rnd() * 6) + i * 2.1);
+        const len = R * (0.34 + up * 0.75 + pulse * 0.42) * k;
+        const lean = a + (up > 0 ? -dir * 0.35 : dir * 0.5);
+        lick(c, x + Math.cos(a) * R * 0.72 * k, y + Math.sin(a) * R * 0.72 * k, lean, len, R * 0.52 * k, -dir * len * 0.3, fill);
+      }
+      disc(c, x, y, R * 0.88 * k, fill);
     }
-    c.fill();
+    // Rolling currents inside the ball.
+    for (let i = 0; i < 10; i++) {
+      const rnd = seeded(i + 31);
+      swoosh(c, x, y, R * (0.92 - i * 0.06), rnd() * TAU + tt * dir * (5 + i * 0.6), dir * (1 + rnd()), R * 0.12, i % 3 === 0 ? accent : i % 3 === 1 ? main : '#FFFBE0', { flat: 0.7 + rnd() * 0.3, tilt: rnd() * 3, grow: -0.15 });
+    }
+    c.restore();
   }
 }
 
@@ -523,23 +592,16 @@ export class KiCharge extends Effect {
     c.globalAlpha = this.a;
     glow(c, p.x, p.y, r * 5, main, 0.9);
     // Curved absorption lines.
-    c.strokeStyle = rgba(accent, 0.8);
-    c.lineCap = 'round';
-    for (let i = 0; i < 10; i++) {
-      const k = 1 - ((this.t * 1.6 + i / 10) % 1);
-      const a = i * 0.63 + k * 1.9;
-      const q = r * (1.1 + k * 3.4);
-      c.lineWidth = r * 0.06 * (1.2 - k);
-      c.beginPath();
-      c.arc(p.x, p.y, q, a, a + 0.5);
-      c.stroke();
+    for (let i = 0; i < 12; i++) {
+      const k = 1 - ((onTwos(this.t, 20) * 1.6 + i / 12) % 1);
+      swoosh(c, p.x, p.y, r * (1.2 + k * 3.6), i * 0.63 + k * 1.9, 0.9, r * 0.2 * (1.1 - k), i % 3 ? accent : core, { grow: -0.25 });
     }
-    disc(c, p.x, p.y, r * 1.12, main);
-    disc(c, p.x, p.y, r * 0.88, accent);
-    disc(c, p.x, p.y, r * 0.66, core);
-    c.fillStyle = core;
-    star4(c, p.x, p.y, r * 2.7, this.t * 1.4);
-    c.fill();
+    sphere(c, p.x, p.y, r * 1.1, this.t, this.o.palette);
+    // Rays leak between the fingers.
+    for (let i = 0; i < 8; i++) {
+      const rnd = seeded(step(this.t, 9) * 5 + i);
+      lick(c, p.x, p.y, rnd() * TAU, r * (2 + rnd() * 3.6), r * 0.3, 0, rgba(i % 2 ? core : accent, 0.75));
+    }
     speedLines(c, s.w, s.h, p, { count: 60, inner: s.h * 0.5, color: core, seed: step(this.t, 12), alpha: 0.3 * smooth(0.4, 1.6, this.t) });
     c.restore();
   }
@@ -554,9 +616,9 @@ export class BeamWave extends Effect {
 
   protected enter(s: Stage) {
     const p = this.o.anchor();
-    s.impact('white', 0.06);
-    s.impact('chroma', 0.14);
-    s.shake(28);
+    strike(s, p, this.o.palette.main, 0.13);
+    s.impact('chroma', 0.24);
+    s.shake(36);
     s.pulse(p.x, p.y, this.o.palette.main, 3);
   }
   protected tick(_dt: number, s: Stage) {
@@ -581,11 +643,28 @@ export class BeamWave extends Effect {
     beam(c, p.x, p.y, this.o.dir > 0 ? 0 : Math.PI, len, r, this.t, { outer: main, mid: accent, core });
     this.wrap(c, p, r, len, s);
     glow(c, p.x, p.y, r * 4, main, 0.8);
-    disc(c, p.x, p.y, r * 1.35, main);
-    disc(c, p.x, p.y, r * 1.1, accent);
-    disc(c, p.x, p.y, r * 0.85, core);
+    // Rings of pressure slide down the beam, squeezed by perspective.
+    for (let i = 0; i < 6; i++) {
+      const u = (onTwos(this.t, 20) * 1.9 + i / 6) % 1;
+      const rx = p.x + this.o.dir * len * u;
+      const q = r * (1.5 + u * 0.9);
+      for (const [w, fill] of [[0.34, INK], [0.2, i % 2 ? core : accent]] as const) {
+        swoosh(c, rx, p.y, q, -1.9, 3.8, r * w, fill, { flat: 1, tilt: this.o.dir > 0 ? 0 : Math.PI, belly: 0.5 });
+      }
+    }
+    // Force blown back past the hands.
+    for (let i = 0; i < 9; i++) {
+      const rnd = seeded(step(this.t, 14) * 3 + i);
+      const a = (this.o.dir > 0 ? Math.PI : 0) + (rnd() - 0.5) * 2.4;
+      const l = r * (1.6 + rnd() * 2.6);
+      lick(c, p.x, p.y, a, l * 1.08, r * 0.62, (rnd() - 0.5) * r, INK);
+      lick(c, p.x, p.y, a, l, r * 0.46, (rnd() - 0.5) * r * 0.6, i % 2 ? main : core);
+    }
+    disc(c, p.x, p.y, r * 1.42, INK);
+    disc(c, p.x, p.y, r * 1.34, main);
+    disc(c, p.x, p.y, r * 1.12, accent);
     c.fillStyle = core;
-    burst(c, p.x, p.y, r * 2.2, 10, step(this.t, 14) + 1, 0.42);
+    burst(c, p.x, p.y, r * 1.5, 12, step(this.t, 14) + 1, 0.62);
     c.fill();
     c.restore();
   }
@@ -616,9 +695,10 @@ export class SpiritBomb extends Effect {
     if (!this.dropAt && this.t > 1.6 && (!this.held || this.t > 6)) this.dropAt = this.t;
     if (this.dropAt && !this.landed && this.t - this.dropAt > 0.55) {
       this.landed = true;
-      s.impact('white', 0.12);
-      s.impact('chroma', 0.2);
-      s.shake(40);
+      strike(s, { x: p.x, y: s.h * 0.62 }, this.o.palette.main, 0.16);
+      s.impact('white', 0.3);
+      s.impact('chroma', 0.3);
+      s.shake(48);
       s.pulse(p.x, s.h * 0.62, this.o.palette.main, 6);
       s.fx.explode(p.x, s.h * 0.62, 70, s.h * 2, [this.o.palette.main, '#ffffff', this.o.palette.accent], 'streak', 16, 0.9);
       this.cut();
@@ -639,20 +719,30 @@ export class SpiritBomb extends Effect {
     c.save();
     c.globalAlpha = this.a;
     glow(c, x, y, R * 2.4, main, 0.9);
-    disc(c, x, y, R, rgba(main, 0.5));
-    disc(c, x, y, R * 0.93, rgba('#BFF3FF', 0.4));
-    disc(c, x - R * 0.1, y - R * 0.1, R * 0.7, rgba(core, 0.4));
-    glow(c, x, y, R * 1.1, core, 0.8);
-    ring(c, x, y, R, Math.max(2, R * 0.03), core);
-    ring(c, x, y, R * (1.12 + 0.05 * Math.sin(this.t * 5)), 2, rgba(accent, 0.9));
-    c.strokeStyle = rgba(core, 0.8);
-    c.lineCap = 'round';
-    for (let i = 0; i < 6; i++) {
-      c.lineWidth = R * 0.03;
-      c.beginPath();
-      c.ellipse(x, y, R * 0.85, R * (0.2 + i * 0.1), i * 0.6 + this.t * 0.5, this.t * 2 + i, this.t * 2 + i + 1.4);
-      c.stroke();
+    // Clouds of light drift around it before they are drawn in.
+    const tt = onTwos(this.t, 14);
+    for (let i = 0; i < 10; i++) {
+      const rnd = seeded(i + 40);
+      const from = rnd() * TAU + tt * (0.8 + rnd());
+      const q = R * (1.08 + rnd() * 0.3);
+      swoosh(c, x, y, q, from, 1.4 + rnd(), R * 0.1, rgba(INK, 0.8), { grow: -0.08 });
+      swoosh(c, x, y, q, from, 1.4 + rnd(), R * 0.055, i % 2 ? main : core, { grow: -0.08 });
     }
+    disc(c, x, y, R * 1.025, INK);
+    disc(c, x, y, R, '#0B6FD6');
+    c.save();
+    c.beginPath();
+    c.arc(x, y, R, 0, TAU);
+    c.clip();
+    disc(c, x - R * 0.08, y - R * 0.1, R * 0.95, main);
+    disc(c, x - R * 0.12, y - R * 0.14, R * 0.74, '#BFF3FF');
+    for (let i = 0; i < 12; i++) {
+      const rnd = seeded(i + 80);
+      swoosh(c, x, y, R * (0.98 - i * 0.05), rnd() * TAU + tt * (1.6 + rnd()), 1.4 + rnd() * 1.4, R * 0.13, i % 3 ? rgba(core, 0.85) : rgba(main, 0.8), { flat: 0.4 + rnd() * 0.6, tilt: rnd() * 3, grow: -0.2 });
+    }
+    c.restore();
+    glow(c, x, y, R * 1.15, core, 0.9);
+    if (this.dropAt) speedLines(c, s.w, s.h, { x, y }, { count: 80, inner: R * 1.3, color: core, seed: step(this.t, 14), alpha: 0.7, width: 0.02 });
     const seed = step(this.t, 10);
     for (let i = 0; i < 4; i++) {
       const a = seeded(seed + i * 9)() * TAU;
@@ -671,8 +761,8 @@ export class SaiyanAura extends Effect {
 
   protected enter(s: Stage) {
     const p = this.o.anchor();
-    s.impact('white', 0.07);
-    s.shake(24);
+    strike(s, { x: p.body.x, y: p.body.top + p.body.head * 0.6 }, this.o.palette.main, 0.13);
+    s.shake(30);
     s.pulse(p.body.x, p.body.top + s.h * 0.2, this.o.palette.main, 5);
   }
   protected tick(_dt: number, s: Stage) {
@@ -691,34 +781,41 @@ export class SaiyanAura extends Effect {
     c.save();
     c.globalAlpha = this.a;
     glow(c, body.x, body.top + body.head, s.h * 0.95, main, 0.55);
-    const frame = step(this.t, 13);
-    this.flames(c, s, body, 1.32 * k, frame, rgba(accent, 0.6));
-    this.flames(c, s, body, 1.12 * k, frame + 50, main);
-    this.flames(c, s, body, 0.92 * k, frame + 90, core);
+    speedLines(c, s.w, s.h, { x: body.x, y: body.top + body.head }, { count: 70, inner: s.h * 0.55, color: core, seed: step(this.t, 14), alpha: 0.5 });
+    for (const [fill, grow] of [[INK, 1.36], [accent, 1.3], [main, 1.1], [core, 0.84]] as const) this.flames(c, s, body, grow * k, fill);
     c.restore();
   }
-  private flames(c: Ctx, s: Stage, body: Anchor['body'], k: number, seed: number, fill: string) {
-    const rnd = seeded(seed + 1);
-    const W = body.head * 1.75 * k;
+  /** Rising tongues along the body outline. Each keeps its own rhythm, so the fire flows instead of flickering. */
+  private flames(c: Ctx, s: Stage, body: Anchor['body'], k: number, fill: string) {
+    if (k <= 0) return;
+    const tt = onTwos(this.t, 15);
+    const W = body.head * 1.5 * k;
     const bottom = s.h * 1.05;
-    const top = body.top - body.head * 0.35 * k;
-    const n = 26;
+    const top = body.top + body.head * 0.1;
+    const outline = (u: number) => {
+      const side = Math.abs(u);
+      return { x: body.x + Math.sign(u) * W * Math.pow(side, 0.6), y: lerp(top, bottom, Math.pow(side, 2)) };
+    };
     c.fillStyle = fill;
     c.beginPath();
-    c.moveTo(body.x - W * 1.2, bottom);
-    for (let i = 0; i <= n; i++) {
-      const u = (i / n) * 2 - 1;
-      const side = Math.abs(u);
-      // Body-shaped contour: a dome over the head that opens into the shoulders.
-      const x = body.x + Math.sign(u) * W * Math.pow(side, 0.62) * (0.82 + 0.3 * side);
-      const y = lerp(top, bottom, Math.pow(side, 2.1));
-      const spike = body.head * k * (0.35 + rnd() * 0.95) * (1.1 - side * 0.45);
-      c.lineTo(x - W * 0.03, y);
-      c.lineTo(x + u * spike * 0.45, y - spike);
+    c.moveTo(body.x - W, bottom);
+    for (let i = 0; i <= 24; i++) {
+      const q = outline((i / 24) * 2 - 1);
+      c.lineTo(q.x, q.y);
     }
-    c.lineTo(body.x + W * 1.2, bottom);
-    c.closePath();
+    c.lineTo(body.x + W, bottom);
     c.fill();
+    const n = 30;
+    for (let i = 0; i < n; i++) {
+      const rnd = seeded(i * 5 + 2);
+      const rise = (tt * (1.5 + rnd() * 0.9) + rnd()) % 1;
+      const u0 = (i / (n - 1)) * 2 - 1;
+      // Tongues travel up the outline toward the crown, swell, then thin out.
+      const u = u0 * (1 - rise * 0.28);
+      const q = outline(u);
+      const len = body.head * k * (0.75 + rnd() * 0.9) * (0.45 + Math.sin(rise * Math.PI) * 0.8) * (1.25 - Math.abs(u) * 0.35);
+      lick(c, q.x - Math.sign(u) * W * 0.06, q.y + len * 0.2, -Math.PI / 2 + u * 0.5, len, body.head * 0.42 * k, Math.sin(tt * 10 + i) * len * 0.12 - u * len * 0.22, fill);
+    }
   }
   front(c: Ctx, s: Stage) {
     const { body } = this.o.anchor();
