@@ -8,6 +8,7 @@ import { DojoDrawer } from '../components/studio/DojoDrawer';
 import { FloatingDock } from '../components/studio/FloatingDock';
 import { MangaModal, OfferCard } from '../components/studio/MangaModal';
 import { PermissionGate } from '../components/studio/PermissionGate';
+import { SignCoach } from '../components/studio/SignCoach';
 import { SoundPanel } from '../components/studio/SoundPanel';
 import { Telemetry } from '../components/studio/Telemetry';
 import { TopBar } from '../components/studio/TopBar';
@@ -113,6 +114,7 @@ function Overlay({ session }: { session: CastSession }) {
     <>
       <Telemetry view={view} />
       {view.mode === 'versus' && <BattleHud session={session} view={view} />}
+      {!music && !view.panel && <SignCoach view={view} />}
       <BannerSlam banner={view.banner} />
       <FloatingDock
         session={session} view={view} shifted={dojo} musicOpen={music}

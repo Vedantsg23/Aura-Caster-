@@ -53,6 +53,74 @@ export function ring(ctx: Ctx, x: number, y: number, r: number, width: number, s
   ctx.stroke();
 }
 
+/** One pressed brush stroke: thin at both ends and swollen where `belly` says, like a pen line. */
+export function brush(ctx: Ctx, pts: V2[], width: number, fill: string, belly = 0.45) {
+  const n = pts.length;
+  if (n < 3) return;
+  const left: V2[] = [];
+  const right: V2[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(n - 1, i + 1)];
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = i / (n - 1);
+    const press = u < belly ? u / belly : (1 - u) / (1 - belly);
+    const w = (width / 2) * Math.sin((press * Math.PI) / 2);
+    const nx = (-(b.y - a.y) / l) * w;
+    const ny = ((b.x - a.x) / l) * w;
+    left.push({ x: pts[i].x + nx, y: pts[i].y + ny });
+    right.push({ x: pts[i].x - nx, y: pts[i].y - ny });
+  }
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  for (const p of left) ctx.lineTo(p.x, p.y);
+  for (let i = n - 1; i >= 0; i--) ctx.lineTo(right[i].x, right[i].y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** A brush stroke along an ellipse. `grow` spirals it outward as it goes. */
+export function swoosh(
+  ctx: Ctx, x: number, y: number, r: number, from: number, sweep: number, width: number, fill: string,
+  o: { flat?: number; tilt?: number; grow?: number; belly?: number } = {},
+) {
+  const { flat = 1, tilt = 0, grow = 0, belly = 0.7 } = o;
+  const n = Math.max(6, Math.ceil(Math.abs(sweep) * 7));
+  const ct = Math.cos(tilt);
+  const st = Math.sin(tilt);
+  const pts: V2[] = [];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const a = from + sweep * u;
+    const q = r * (1 + grow * u);
+    const ex = Math.cos(a) * q;
+    const ey = Math.sin(a) * q * flat;
+    pts.push({ x: x + ex * ct - ey * st, y: y + ex * st + ey * ct });
+  }
+  brush(ctx, pts, width, fill, belly);
+}
+
+/** A flame lick: a fat root that whips to a point, bending with `bend`. */
+export function lick(ctx: Ctx, x: number, y: number, angle: number, len: number, width: number, bend: number, fill: string) {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const at = (f: number, side: number) => ({ x: x + dx * len * f - dy * side, y: y + dy * len * f + dx * side });
+  const tip = at(1, bend);
+  const l1 = at(0.3, -width * 0.75 - bend * 0.35);
+  const l2 = at(0.72, -width * 0.2 + bend * 0.25);
+  const r1 = at(0.3, width * 0.75 - bend * 0.35);
+  const r2 = at(0.72, width * 0.3 + bend * 0.25);
+  const a = at(0, -width * 0.5);
+  const b = at(0, width * 0.5);
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.bezierCurveTo(l1.x, l1.y, l2.x, l2.y, tip.x, tip.y);
+  ctx.bezierCurveTo(r2.x, r2.y, r1.x, r1.y, b.x, b.y);
+  ctx.closePath();
+  ctx.fill();
+}
+
 /** Midpoint-displacement bolt. The same seed always gives the same bolt. */
 export function boltPath(a: V2, b: V2, spread: number, seed: number): V2[] {
   const rnd = seeded(seed);
@@ -86,7 +154,7 @@ function trace(ctx: Ctx, pts: V2[]) {
 /** Layered lightning with branches: soft colour, solid colour, hot core. */
 export function lightning(
   ctx: Ctx, a: V2, b: V2,
-  o: { spread: number; width: number; color: string; core?: string; seed: number; branches?: number; additive?: boolean },
+  o: { spread: number; width: number; color: string; core?: string; seed: number; branches?: number; additive?: boolean; ink?: string },
 ) {
   const main = boltPath(a, b, o.spread, o.seed);
   const rnd = seeded(o.seed + 77);
@@ -104,6 +172,14 @@ export function lightning(
   ctx.save();
   ctx.lineJoin = 'miter';
   ctx.lineCap = 'round';
+  if (o.ink) {
+    for (const p of paths) {
+      trace(ctx, p.pts);
+      ctx.strokeStyle = o.ink;
+      ctx.lineWidth = p.w * 3.4;
+      ctx.stroke();
+    }
+  }
   if (o.additive !== false) ctx.globalCompositeOperation = 'lighter';
   for (const p of paths) {
     trace(ctx, p.pts);

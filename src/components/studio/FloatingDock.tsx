@@ -72,9 +72,10 @@ export function FloatingDock({ session, view, shifted, musicOpen, onMusic, onDoj
               <motion.li key={p.id} layout initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} className="shrink-0">
                 <motion.button type="button" whileHover={{ y: -4 }} whileTap={{ scale: 0.9 }} onClick={() => session.trigger(p.id)}
                   onPointerEnter={() => setHint(p)} onFocus={() => setHint(p)} onBlur={() => setHint(null)} aria-label={`Cast ${p.name}`}
-                  className="flex h-12 items-center gap-1.5 rounded-2xl border border-white/12 bg-white/5 pl-1.5 pr-3 text-[13px] font-semibold text-bone transition-colors hover:text-ink"
+                  className="relative flex h-12 items-center gap-1.5 overflow-hidden rounded-2xl border border-white/12 bg-white/5 pl-1.5 pr-3 text-[13px] font-semibold text-bone transition-colors hover:text-ink"
                   style={{ ['--c' as string]: p.palette.main }}
                   onMouseEnter={(e) => (e.currentTarget.style.background = p.palette.main)} onMouseLeave={(e) => (e.currentTarget.style.background = '')}>
+                  {p.id === view.signId && <span aria-hidden className="absolute inset-0 rounded-2xl border-2" style={{ borderColor: p.palette.main }} />}
                   <SignGlyph id={'sequence' in p ? '' : p.id} className="h-9 w-10" stroke="#0A0A0C" fill={p.palette.main} star={p.palette.main} />
                   {p.name.replace(': Fireball', '').replace(' Aura', '')}
                 </motion.button>

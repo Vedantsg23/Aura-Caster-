@@ -30,7 +30,7 @@ export class Tracker {
       const hand = await HandLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetPath: '/models/hand_landmarker.task', delegate },
         runningMode: 'VIDEO', numHands: players * 2,
-        minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+        minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4,
       });
       onStep('Loading the face model');
       const face = await FaceLandmarker.createFromOptions(files, {
@@ -106,7 +106,11 @@ export class Tracker {
       } else next.push({ ...f, id: this.nextId++ });
     }
     // Keep a just-lost hand for a moment, which rides out overlap between two hands.
-    for (const o of old) if (now - (this.lastSeen.get(o.id) ?? 0) < 130) next.push(o);
+    // Cupped hands hide each other for longer, so a hand lost right beside another is kept longer too.
+    for (const o of old) {
+      const beside = next.some((n) => dist(n.pts[9], o.pts[9]) < dist(n.pts[0], n.pts[9]) * 2.8);
+      if (now - (this.lastSeen.get(o.id) ?? 0) < (beside ? 700 : 130)) next.push(o);
+    }
     const kept = new Set(old.map((o) => o.id));
     this.lastSeen = new Map(next.map((h) => [h.id, kept.has(h.id) ? (this.lastSeen.get(h.id) ?? now) : now]));
     this.hands = next;

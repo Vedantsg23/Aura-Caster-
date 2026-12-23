@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/hero.webp" alt="Three original anime fighters taking turns on a glowing pedestal above the Aura Caster wordmark" width="100%">
+<img src="docs/media/hero.webp" alt="Three original anime heroes throwing hand signs at the viewer in front of the Aura Caster wordmark" width="100%">
 
 # AURA CASTER
 
@@ -9,7 +9,6 @@
 ![React 19](https://img.shields.io/badge/React_19-0A0A0C?logo=react&logoColor=00E5FF)
 ![TypeScript](https://img.shields.io/badge/TypeScript-0A0A0C?logo=typescript&logoColor=38BDF8)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_4-0A0A0C?logo=tailwindcss&logoColor=00E5FF)
-![three.js](https://img.shields.io/badge/three.js-0A0A0C?logo=threedotjs&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0A0A0C?logo=google&logoColor=C6FF00)
 ![MIT](https://img.shields.io/badge/License-MIT-FFD600)
 
@@ -44,7 +43,15 @@ No camera? Every mode has a **demo mode**. Its drawn hands go through the same s
 | <img src="docs/media/rasengan.webp" width="280" alt="Rasengan"><br>**Rasengan**<br>Open palm to the camera | <img src="docs/media/chidori.webp" width="280" alt="Chidori"><br>**Chidori**<br>Peace sign | <img src="docs/media/katon.webp" width="280" alt="Katon"><br>**Katon: Fireball**<br>Crossed fingers, hand tipped sideways |
 | <img src="docs/media/kamehameha.webp" width="280" alt="Kamehameha"><br>**Kamehameha**<br>Cup both hands, then push apart | <img src="docs/media/spiritbomb.webp" width="280" alt="Spirit Bomb"><br>**Spirit Bomb**<br>Open palm above your head | <img src="docs/media/saiyan.webp" width="280" alt="Super Saiyan Aura"><br>**Super Saiyan Aura**<br>Clench both fists |
 
-Infinite Void and Katon share the same crossed fingers. The angle of the hand decides which one you cast.
+Infinite Void and Katon share the same crossed fingers. The angle of the hand decides which one you cast. With your face in the frame, Katon leaves your mouth. Without it, the fire starts at your fingertips.
+
+### Hold, lock, cast
+
+1. **Raise your hand.** The sign being read lights up in the dock.
+2. **Hold it.** Energy winds into your hand while a brushed ring closes around it. It waits while your fingers are still moving, so passing through one sign on the way to another does not cast.
+3. **The hit lands.** A drawn ink frame freezes for a beat, then the technique opens on your hand and follows it for as long as you hold the sign.
+
+Not locking? A small card names the closest sign and the one thing to change, such as "Tuck your thumb in".
 
 ## The ultimates
 
@@ -110,19 +117,19 @@ webcam ─► MediaPipe hand + face landmarks ─► sign reader ─► charge �
 ```
 src/
 ├── pages/                Main page and webcam page
-├── components/landing/   3D line-up, modes, signs, ultimates
+├── components/landing/   Hero key visual, modes, signs, ultimates
 ├── components/studio/    HUD, dock, Dojo, versus, manga modal
 ├── data/                 Techniques, ultimates, balance
 ├── engine/
 │   ├── handTracking.ts       Camera and MediaPipe
-│   ├── gestureClassifier.ts  Built-in signs and the k-NN trainer
-│   ├── comboEngine.ts        Charging, seals, overdrive
+│   ├── gestureClassifier.ts  Built-in signs, live tips and the k-NN trainer
+│   ├── comboEngine.ts        Charging, settling, seals, overdrive
 │   ├── battleEngine.ts       Health, energy, clashes, computer player
 │   ├── vfxEngine.ts, vfx/    Effects, particles, impact frames
 │   ├── audioEngine.ts        Synthesized sounds and music
 │   ├── mangaExporter.ts      Ink filter and page layout
 │   └── castSession.ts        Ties it all together
-└── three/                The fighters and demo stage
+└── heroes/               The illustrated heroes and the demo stage
 ```
 
 ## Privacy
@@ -133,6 +140,6 @@ src/
 
 ## Credits
 
-A fan project, not affiliated with or endorsed by the owners of Jujutsu Kaisen, Naruto or Dragon Ball. Technique names belong to their creators and publishers. **Yoru**, **Rai** and **Gou** are original characters modeled in code. Hand and face models are from [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Lettering uses [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One) (SIL OFL).
+A fan project, not affiliated with or endorsed by the owners of Jujutsu Kaisen, Naruto or Dragon Ball. Technique names belong to their creators and publishers. **Oboro**, **Hayate** and **Kaji** are original characters, drawn and animated in code. Hand and face models are from [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Lettering uses [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One) (SIL OFL).
 
 Code is under the [MIT license](LICENSE).
