@@ -7,7 +7,7 @@ import type { Combo, School, Palette, Power, VfxKind } from '../../engine/types'
 import { Icon, SignGlyph, SPRING } from '../ui';
 
 const slug = (s: string) => `c-${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 24)}-${Date.now().toString(36)}`;
-const TYPES: Partial<Record<VfxKind, string>> = { orb: 'ORB', lightning: 'PIERCE', fire: 'FIRE', ring: 'VOID', beam: 'BEAM', aura: 'STRIKE' };
+const TYPES: Partial<Record<VfxKind, string>> = { orb: 'ORB', lightning: 'PIERCE', fire: 'FIRE', ring: 'NIGHT', beam: 'BEAM', aura: 'STRIKE' };
 const MIN = 15;
 
 export function DojoDrawer({ session, view, onClose }: { session: CastSession; view: View; onClose: () => void }) {

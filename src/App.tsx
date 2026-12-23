@@ -11,6 +11,8 @@ export default function App() {
       <Suspense fallback={<div className="min-h-dvh bg-ink" />}>
         <Routes>
           <Route path="/" element={<Landing />} />
+          {/* The gauge's address in the first version. */}
+          <Route path="/cast/scouter" element={<Navigate to="/cast/gauge" replace />} />
           <Route path="/cast/:mode" element={<Studio />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

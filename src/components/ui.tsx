@@ -5,6 +5,13 @@ import { DEMO_MOVES, moveDemoHand, newDemoHand, toHand, type DemoStep } from '..
 
 export const SPRING = { type: 'spring', stiffness: 400, damping: 25 } as const;
 
+/** A technique's colour, lightened when black text on it would be hard to read. */
+export function plate(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return light < 0.24 ? `color-mix(in srgb, ${hex} ${light < 0.12 ? 62 : 78}%, white)` : hex;
+}
+
 /** Button that leans toward the pointer. */
 export function Magnetic({ children, strength = 0.28, className, ...rest }: HTMLMotionProps<'button'> & { strength?: number; children: ReactNode }) {
   const x = useSpring(useMotionValue(0), SPRING);
@@ -48,9 +55,9 @@ export function Corners({ className = '' }: { className?: string }) {
 const CHAINS = [[0, 1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
 
 /** Line drawing of a built-in sign, made from the same landmarks the classifier reads. */
-export function SignGlyph({ id, className, stroke = 'currentColor', fill = 'var(--color-ink)', star = stroke }: { id: string; className?: string; stroke?: string; fill?: string; star?: string }) {
+export function SignGlyph({ id, className, stroke = 'currentColor', fill = 'var(--color-ink)', star = stroke, part = 0 }: { id: string; className?: string; stroke?: string; fill?: string; star?: string; /** 1 shows the finishing move of a sign that has one. */ part?: number }) {
   const hands = useMemo(() => {
-    const step: DemoStep | undefined = DEMO_MOVES[id]?.[0];
+    const step: DemoStep | undefined = DEMO_MOVES[id]?.[part];
     if (!step) return [];
     const two = step.hands === 2;
     return (two ? [0, 1] : [0]).map((i) => {
@@ -59,7 +66,7 @@ export function SignGlyph({ id, className, stroke = 'currentColor', fill = 'var(
       for (let k = 0; k < 60; k++) moveDemoHand(h, { x, y: 0, rot: (i ? -1 : 1) * step.rot, size: two ? 0.3 : 0.4, pose: step.pose }, 0.1);
       return toHand(h);
     });
-  }, [id]);
+  }, [id, part]);
   if (!hands.length) {
     return (
       <svg viewBox="-50 -50 100 100" className={className} aria-hidden>
@@ -70,7 +77,7 @@ export function SignGlyph({ id, className, stroke = 'currentColor', fill = 'var(
   const p = (h: (typeof hands)[number], i: number) => `${(h.pts[i].x * 100).toFixed(1)} ${(h.pts[i].y * 100).toFixed(1)}`;
   const w = hands.length === 2 ? 6 : 7.6;
   return (
-    <svg viewBox="-60 -50 120 100" className={className} aria-hidden>
+    <svg viewBox="-62 -62 124 116" className={className} aria-hidden>
       {hands.map((h) => {
         const depth = (c: number[]) => c.reduce((n, i) => n + h.pts[i].z, 0);
         const palm = `M${[0, 1, 5, 9, 13, 17].map((i) => p(h, i)).join('L')}Z`;
@@ -106,6 +113,9 @@ const PATHS = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   redo: 'M5 12a7 7 0 1 1 2.5 5.400M5 19v-5h5',
+  book: 'M12 6.5C10 5 7 4.500 4 5v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500v13',
+  dummy: 'M12 9.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM5 12h14M9 12v6h6v-6M12 18v3.500M8.500 21.500h7',
+  check: 'M5 13l4.500 4.500L19 7',
   scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16',
 } as const;
 export type IconName = keyof typeof PATHS;

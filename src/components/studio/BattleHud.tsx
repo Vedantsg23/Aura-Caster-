@@ -37,6 +37,9 @@ export function BattleHud({ session, view }: { session: CastSession; view: View 
                 ))}
               </div>
               {b.buff[side] && <span className="readout rounded-full bg-forge px-2 font-semibold text-ink">×1.4</span>}
+              {b.guard[side] && <span className="readout rounded-full bg-bone px-2 font-semibold text-ink">GUARD</span>}
+              {b.burn[side] && <span className="readout rounded-full bg-[#FF4D00] px-2 font-semibold text-ink">BURN</span>}
+              {b.chill[side] && <span className="readout rounded-full bg-gale px-2 font-semibold text-ink">CHILL</span>}
             </div>
             <SealStrip seals={view.seals[side]} pack={view.pack} compact align={side ? 'end' : 'start'} />
           </div>
@@ -63,7 +66,7 @@ export function BattleHud({ session, view }: { session: CastSession; view: View 
             <p className="font-kanji text-[clamp(3rem,10vw,8rem)] leading-none" style={{ color: b.winner === null ? '#fff' : COLORS[b.winner], WebkitTextStroke: '12px #0A0A0C', paintOrder: 'stroke fill' }}>
               {b.winner === null ? 'DRAW' : `${names[b.winner]} WINS`}
             </p>
-            {b.winner !== null && <p className="readout -mt-3 text-[13px] text-bone">DOMAIN MASTER</p>}
+            {b.winner !== null && <p className="readout -mt-3 text-[13px] text-bone">ARENA CHAMPION</p>}
             <div className="flex flex-wrap justify-center gap-3">
               <Magnetic onClick={() => session.rematch()} className="h-14 rounded-full bg-forge px-8 text-lg font-bold text-ink">Rematch</Magnetic>
               {view.offer && <Magnetic onClick={() => session.openOffer()} className="h-14 rounded-full bg-bone px-6 font-semibold text-ink">See the manga panel</Magnetic>}

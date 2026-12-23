@@ -55,6 +55,8 @@ export interface Scene {
   dummy: { state: Dummy; x: number } | null;
   /** Draws synthetic hands as solid cartoon hands, for demo mode. */
   puppetHands: boolean;
+  /** Demo mode's hero on a clear background, so effects can pass behind the exact outline. */
+  figure: HTMLCanvasElement | null;
 }
 
 interface Pulse extends V2 { color: string; size: number; t: number }
@@ -339,10 +341,15 @@ export class VfxEngine implements Stage {
     // Two passes with different widths give the mask a soft edge.
     for (const [grow, alpha] of [[1.22, 0.4], [1, 0.75]] as const) {
       b.globalAlpha = alpha;
-      for (const f of scene.faces) this.maskBody(b, f, grow);
+      if (!scene.figure) for (const f of scene.faces) this.maskBody(b, f, grow);
       for (const hand of scene.hands) this.maskHand(b, hand, grow);
     }
     b.globalAlpha = 1;
+    if (scene.figure) {
+      const { width, height } = scene.figure;
+      const s = Math.max(this.w / width, this.h / height);
+      b.drawImage(scene.figure, (this.w - width * s) / 2, (this.h - height * s) / 2, width * s, height * s);
+    }
     ctx.drawImage(this.backLayer, 0, 0, this.w, this.h);
   }
   private maskBody(b: Ctx, f: Face, grow: number) {

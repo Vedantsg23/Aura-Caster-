@@ -35,12 +35,16 @@ export class DemoStage {
   private rival = new Portrait(2, -0.8);
   private backdrop: { id: string; canvas: HTMLCanvasElement } | null = null;
   readonly rivalCanvas = document.createElement('canvas');
+  /** The hero alone, at the size of the demo frame. */
+  readonly figure = document.createElement('canvas');
 
   constructor(canvas: HTMLCanvasElement) {
     canvas.width = W;
     canvas.height = H;
     this.rivalCanvas.width = 900;
     this.rivalCanvas.height = H;
+    this.figure.width = W;
+    this.figure.height = H;
     this.ctx = canvas.getContext('2d')!;
   }
 
@@ -55,7 +59,10 @@ export class DemoStage {
     const info = HEROES[this.hero.current];
     if (this.backdrop?.id !== info.id) this.backdrop = { id: info.id, canvas: paintBackdrop(info) };
     this.ctx.drawImage(this.backdrop.canvas, 0, 0);
-    this.hero.draw(this.ctx, W * at, t, school);
+    const f = this.figure.getContext('2d')!;
+    f.clearRect(0, 0, W, H);
+    this.hero.draw(f, W * at, t, school);
+    this.ctx.drawImage(this.figure, 0, 0);
   }
 
   /** The hero's head position, in the same units the face tracker uses. */

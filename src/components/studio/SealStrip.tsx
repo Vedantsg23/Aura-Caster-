@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { POWERS } from '../../data/presets';
+import { COMBOS, POWERS } from '../../data/presets';
 import type { SealState } from '../../engine/comboEngine';
 import type { DojoPack } from '../../engine/storage';
 import { SignGlyph } from '../ui';
@@ -8,6 +8,11 @@ import { SignGlyph } from '../ui';
 export function SealStrip({ seals, pack, compact, align = 'center' }: { seals: SealState; pack: DojoPack; compact?: boolean; align?: 'center' | 'start' | 'end' }) {
   const find = (id: string) => [...POWERS, ...pack.powers].find((p) => p.id === id);
   if (!seals.chain.length) return null;
+  // Where the chain can go from here. Hidden combos stay hidden.
+  const ideas = seals.next.flatMap((n) => {
+    const c = [...COMBOS, ...pack.combos].find((x) => x.id === n.comboId);
+    return c && !c.secret && find(n.signId) ? [{ ...n, name: c.name }] : [];
+  }).slice(0, 4);
   const slots = Array.from({ length: seals.target }, (_, i) => seals.chain[i]);
   return (
     <motion.div initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className={`glass w-fit max-w-full rounded-2xl ${compact ? 'p-1.5' : 'p-2'} ${align === 'end' ? 'self-end' : align === 'center' ? 'self-center' : ''}`}>
@@ -29,6 +34,19 @@ export function SealStrip({ seals, pack, compact, align = 'center' }: { seals: S
           );
         })}
       </ol>
+      {!compact && ideas.length > 0 && (
+        <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Next signs">
+          {ideas.map((n) => {
+            const p = find(n.signId)!;
+            return (
+              <li key={n.comboId} className="flex items-center gap-1 rounded-lg bg-white/10 pr-2 text-[12px] font-medium text-bone">
+                <SignGlyph id={p.id} className="h-7 w-8" stroke="#0A0A0C" fill={p.palette.main} star={p.palette.main} />
+                {n.name}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/15">
         <div className="h-full origin-left rounded-full bg-forge transition-transform duration-100 ease-linear" style={{ transform: `scaleX(${Math.max(0, seals.remaining)})` }} />
       </div>

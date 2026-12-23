@@ -73,6 +73,9 @@ export interface View {
     hp: [number, number];
     energy: [number, number];
     buff: [boolean, boolean];
+    guard: [boolean, boolean];
+    burn: [boolean, boolean];
+    chill: [boolean, boolean];
     timer: number;
     winner: Side | null;
     balance: number;
@@ -175,7 +178,7 @@ export class CastSession {
       status: 'idle', loading: '', error: null, mode, filter: 'ALL', sound: true, skeleton: mode === 'dojo', chant: false, chantNote: '', cpu: false, dummy: mode === 'training', training: mode === 'training' ? this.trainer.view() : null,
       track: 'off', fps: 0, conf: 0, sign: '', signId: '', coach: null, hands: 0, coords: '', combo: 0, overdrive: false, score: 0,
       seals: [noSeals(), noSeals()], charge: [0, 0],
-      battle: { phase: 'ready', hp: [100, 100], energy: [60, 60], buff: [false, false], timer: 99, winner: null, balance: 0 },
+      battle: { phase: 'ready', hp: [100, 100], energy: [60, 60], buff: [false, false], guard: [false, false], burn: [false, false], chill: [false, false], timer: 99, winner: null, balance: 0 },
       banner: null, pack: loadPack(), capture: { active: false, count: 0, target: SAMPLE_TARGET, hands: 0 },
       offer: null, panel: null, scan: { active: false, level: 0, best: 0 },
     };
@@ -487,7 +490,9 @@ export class CastSession {
       charge: [this.readers[0].charge.fired ? 0 : this.readers[0].charge.progress, this.readers[1].charge.fired ? 0 : this.readers[1].charge.progress],
       battle: {
         phase: b.phase, hp: [b.fighters[0].hp, b.fighters[1].hp], energy: [b.fighters[0].energy, b.fighters[1].energy],
-        buff: [b.fighters[0].buff, b.fighters[1].buff], timer: Math.ceil(b.timer), winner: b.winner, balance: b.clash?.balance ?? 0,
+        buff: [b.fighters[0].buff, b.fighters[1].buff],
+        guard: [b.fighters[0].guard > 0, b.fighters[1].guard > 0], burn: [b.fighters[0].burn > 0, b.fighters[1].burn > 0], chill: [b.fighters[0].chill > 0, b.fighters[1].chill > 0],
+        timer: Math.ceil(b.timer), winner: b.winner, balance: b.clash?.balance ?? 0,
       },
       capture: { ...this.view.capture, hands: this.hands.length },
       scan: { ...this.view.scan, active: this.scan.t > 0, level: Math.round(this.scan.level) },
@@ -702,7 +707,9 @@ export class CastSession {
         this.demo.queue = ids.flatMap((x, i) => {
           const steps = moves(x);
           // Inside a chain each seal is quick. The last one gets its full performance.
-          return i < ids.length - 1 ? [{ ...steps[0], seconds: 0.85 }] : steps;
+          const first = i === 0 ? 0.25 : 0;
+          const reach = steps[0].raise || steps[0].hands === 2 ? 0.55 : 0;
+          return i < ids.length - 1 ? [{ ...steps[0], seconds: 0.85 + first + reach }] : steps;
         });
         this.demo.left = 0;
         return;
@@ -1040,6 +1047,7 @@ export class CastSession {
       rival: rivalOn ? { canvas: this.stage!.rivalCanvas, x: 0.81, hurt: this.rivalHurt } : null,
       skeleton: this.view.skeleton,
       puppetHands: this.view.status === 'demo',
+      figure: this.view.status === 'demo' && this.stage ? this.stage.figure : null,
     };
   }
 
