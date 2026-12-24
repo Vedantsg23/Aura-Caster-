@@ -12,7 +12,7 @@ export function TopBar({ session, view, onMode }: { session: CastSession; view: 
     <header className="mb-2 flex h-12 shrink-0 items-center gap-2 sm:mb-3 sm:gap-4">
       <Link to="/" className="readout shrink-0 whitespace-nowrap rounded-full px-2 text-[13px] font-semibold text-bone">
         <span className="sm:hidden" aria-label="Aura Caster home"><Icon name="back" /></span>
-        <span className="hidden sm:inline">AURA CASTER</span> <span className="hidden text-ash lg:inline">// v2.2</span>
+        <span className="hidden sm:inline">AURA CASTER</span> <span className="hidden text-ash lg:inline">// v2.3</span>
       </Link>
       <span className="readout hidden items-center gap-2 text-ash md:flex">
         <span className={`h-2 w-2 rounded-full ${dot}`} />
@@ -26,7 +26,7 @@ export function TopBar({ session, view, onMode }: { session: CastSession; view: 
             <button key={m.id} type="button" onClick={() => onMode(m.id)} aria-pressed={on}
               className={`relative whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium transition-colors sm:px-4 ${on ? 'text-ink' : 'text-ash hover:text-bone'}`}>
               {on && <motion.span layoutId="mode" className="absolute inset-0 rounded-full" style={{ background: m.color }} transition={SPRING} />}
-              <span className="relative">{{ solo: 'Solo', training: 'Training', versus: 'Versus', dojo: 'Dojo', gauge: 'Gauge' }[m.id]}{m.id === 'versus' && <span className="hidden sm:inline"> 2P</span>}</span>
+              <span className="relative">{{ quest: 'Quest', solo: 'Solo', training: 'Training', versus: 'Versus', dojo: 'Dojo', gauge: 'Gauge' }[m.id]}{m.id === 'versus' && <span className="hidden sm:inline"> 2P</span>}</span>
             </button>
           );
         })}
