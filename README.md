@@ -14,7 +14,7 @@
 
 </div>
 
-Aura Caster reads your hands through the webcam and draws anime techniques over the live picture. Open your palm and a Rasengan spins up in it. Cup your hands and push, and out goes a Kamehameha. Punch sideways and your own arm stretches across the room. Sixteen signs chain into 31 combos, a straw dummy takes the hits while you learn, and a friend can stand beside you and fight back.
+Aura Caster reads your hands through the webcam and draws anime techniques over the live picture. Open your palm and a Rasengan spins up in it. Cup your hands and push, and out goes a Kamehameha. Punch sideways and your own arm stretches across the room. Pinch the air, drag a line and let go, and a tower falls in two. Sixteen signs chain into 31 combos, a straw dummy takes the hits while you learn, and a friend can stand beside you and fight back.
 
 Everything runs in the browser. There is no server and no account.
 
@@ -26,6 +26,7 @@ The main page opens each mode in its own window.
 
 | Mode | What it does |
 | --- | --- |
+| **Giant Quest** | A 3D world to break with your hands: towers to topple, inklings to pop and a giant to knock down |
 | **Free Cast** | Every sign and combo, Chant Boost and music. Bring out the dummy if you want a target |
 | **Training Hall** | Eleven short lessons that watch your hands and tell you what to change |
 | **Versus Arena** | Two players on one webcam, or you against the computer |
@@ -33,6 +34,22 @@ The main page opens each mode in its own window.
 | **Aura Gauge** | Hold a hand beside your eye to read your aura |
 
 No camera? Every mode has a **demo mode**. Its drawn hands go through the same sign reader as real ones. Only recording a new sign needs a camera.
+
+## Giant Quest
+
+| Slice a tower | Fight the Stacked Giant |
+| :---: | :---: |
+| <img src="docs/media/quest-cut.webp" alt="A gloved hand draws two lines across a pair of towers. They slide apart, and a Rasengan blows up the third"> | <img src="docs/media/quest-giant.webp" alt="Dondaru the Stacked Giant takes a stretched punch, a Kamehameha and a row of fire pillars"> |
+
+- **Slice.** Pinch your thumb and index finger, drag a line, let go. Time slows while you aim, and whatever is on the line comes apart exactly where you drew it.
+- **Cast.** All sixteen signs and every combo work here in 3D. A technique grows in your hand for as long as you hold the sign, and flies to the ring above your hand when you change it.
+- **Four stages.** Topple Yard, Inkling Raid, Dondaru the Stacked Giant, and a Playground where nothing fights back. Hit Dondaru while he winds up to stagger him, slice his boulders in the air, or send them back with Iron Guard.
+- **Stars.** Finish fast and with four hearts left for all three. Your best runs are kept in your browser.
+- **Without a camera.** Press, drag and let go to slice. Click to cast at the pointer.
+
+It needs a browser with WebGL 2. The world is a download of about 2 MB the first time, and it lowers its own detail on slower machines.
+
+## Versus Arena
 
 <img src="docs/media/versus.webp" alt="A versus round: a beam clash in the middle of the screen, then a K.O." width="100%">
 
@@ -150,6 +167,7 @@ There is one more. The app does not list it.
 | --- | --- |
 | <kbd>1</kbd> to <kbd>9</kbd> | Cast a technique |
 | <kbd>H</kbd> | Open or close the guide |
+| <kbd>R</kbd> | Rebuild the Playground |
 | <kbd>S</kbd> | Capture a manga panel |
 | <kbd>A</kbd> / <kbd>L</kbd> | Push the beam in a clash |
 | <kbd>Space</kbd> | Record samples in the Dojo |
@@ -159,7 +177,7 @@ There is one more. The app does not list it.
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # sign reader, moving hands, combos, battle rules, lessons, packs
+npm test         # sign reader, moving hands, combos, battle rules, lessons, packs, quest, physics
 npm run build
 ```
 
@@ -173,12 +191,15 @@ webcam ─► MediaPipe hand + face landmarks ─► sign reader ─► charge �
                                    your trained signs (k-NN)
 ```
 
+In Giant Quest the last step is a [three.js](https://threejs.org) scene with [Rapier](https://rapier.rs) physics. Every stone, beam and roof is a convex solid, so a cut can split any of them along the line you drew.
+
 ```
 src/
 ├── pages/                Main page and webcam page
 ├── components/landing/   Hero key visual, modes, signs, combos
 ├── components/studio/    HUD, dock, guide, lessons, Dojo, versus, manga modal
 ├── data/                 Techniques, combos, guide text, balance
+├── realm/                The 3D quest: world, physics, slicing, techniques, foes, rules
 ├── engine/
 │   ├── handTracking.ts       Camera and MediaPipe
 │   ├── gestureClassifier.ts  Built-in signs, live tips and the k-NN trainer
@@ -201,6 +222,6 @@ src/
 
 ## Credits
 
-A fan project, not affiliated with or endorsed by the owners of Jujutsu Kaisen, Naruto, Dragon Ball or One Piece. Technique names belong to their creators and publishers. **Oboro**, **Hayate**, **Kaji** and **Moku** are original characters, and every effect is drawn in code. Hand and face models are from [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). Lettering uses [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One) (SIL OFL).
+A fan project, not affiliated with or endorsed by the owners of Jujutsu Kaisen, Naruto, Dragon Ball or One Piece. Technique names belong to their creators and publishers. **Oboro**, **Hayate**, **Kaji**, **Moku** and **Dondaru** are original characters, and every effect is drawn in code. Hand and face models are from [MediaPipe](https://ai.google.dev/edge/mediapipe) (Apache 2.0). The quest runs on three.js (MIT) and Rapier (Apache 2.0). Lettering uses [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One) (SIL OFL).
 
 Code is under the [MIT license](LICENSE).

@@ -114,3 +114,18 @@ input[type='range']::-webkit-slider-thumb {
     scroll-behavior: auto;
   }
 }
+
+/* The quest draws its own world, so the camera picture shrinks to a small mirror in the corner. */
+.stage-world { display: none; }
+.stage[data-mode='quest'] { touch-action: none; }
+.stage[data-mode='quest'] .stage-world { display: block; }
+.stage[data-mode='quest'] :is(.stage-demo, .stage-grid) { display: none; }
+.stage[data-mode='quest'] .stage-cam {
+  inset: 84px auto auto 12px;
+  width: min(210px, 26vw);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  border: 2px solid rgb(255 255 255 / 0.75);
+}
+.stage[data-mode='quest'] .stage-cam:not([data-on]) { opacity: 0; }

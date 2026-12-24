@@ -4,8 +4,9 @@
  */
 import { clamp } from './math';
 import type { VfxKind } from './types';
+import type { Flavour } from '../realm/spells';
 
-export type TrackId = 'off' | 'neon' | 'sakuga' | 'lantern' | 'upload';
+export type TrackId = 'off' | 'neon' | 'sakuga' | 'lantern' | 'giant' | 'upload';
 
 interface Track {
   label: string;
@@ -21,7 +22,7 @@ interface Track {
   drive: number;
 }
 
-const TRACKS: Record<'neon' | 'sakuga' | 'lantern', Track> = {
+const TRACKS: Record<'neon' | 'sakuga' | 'lantern' | 'giant', Track> = {
   neon: {
     label: 'Neon Rooftop', bpm: 112, roots: [33, 29, 36, 31], wave: 'sawtooth', drive: 1,
     bass: 'x.xxx.xxx.xxx.xx', kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.',
@@ -36,6 +37,11 @@ const TRACKS: Record<'neon' | 'sakuga' | 'lantern', Track> = {
     label: 'Lantern Alley', bpm: 140, roots: [26, 26, 29, 25], wave: 'triangle', drive: 2,
     bass: 'x.....x...x.....', kick: 'x.....x...x..x..', snare: '........x.......', hat: 'x.xxx.x.x.xxxxxx',
     lead: [24, null, null, 25, null, null, 24, null, null, null, 19, null, null, 20, null, null],
+  },
+  giant: {
+    label: 'Giant Drums', bpm: 148, roots: [26, 26, 24, 29], wave: 'sawtooth', drive: 4,
+    bass: 'x..x..x.x..x..x.', kick: 'x..x..x.x..x.xx.', snare: '....x..x....x...', hat: '..x...x...x...x.',
+    lead: [24, null, 27, null, 29, 27, null, 24, null, 31, null, 29, 27, null, 22, null],
   },
 };
 export const TRACK_LIST: { id: TrackId; label: string }[] = [
@@ -452,6 +458,167 @@ export class AudioEngine {
     if (!this.ac) return;
     this.tone(180, 140, 0.12, 'square', 0.12);
     this.tone(150, 110, 0.14, 'square', 0.12, 0.1);
+  }
+
+  /* ------------------------------- Realm ------------------------------- */
+
+  private rising: { stop: (t: number) => void } | null = null;
+
+  /** Power swelling in the hand. It climbs until the spell is let go. */
+  swell(kind: Flavour, seconds: number) {
+    if (!this.ac) return;
+    this.swellStop();
+    const ac = this.ac;
+    const t = ac.currentTime;
+    const [low, high, wave, breath] = ({ wind: [120, 520, 'sine', 2600], spark: [180, 1400, 'sawtooth', 6400], fire: [70, 230, 'sawtooth', 1300], void: [48, 330, 'sawtooth', 900], metal: [160, 640, 'square', 3000], rubber: [130, 700, 'triangle', 1500], light: [150, 900, 'triangle', 3600] } as const)[kind];
+    const out = ac.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.12, t + 0.06);
+    out.gain.exponentialRampToValueAtTime(0.34, t + seconds);
+    out.connect(this.sfx);
+    const voices = [1, 1.007, 1.5].map((k) => {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = wave;
+      o.frequency.setValueAtTime(low * k, t);
+      o.frequency.exponentialRampToValueAtTime(high * k, t + seconds);
+      g.gain.value = k === 1.5 ? 0.12 : 0.24;
+      o.connect(g).connect(out);
+      o.start(t);
+      return o;
+    });
+    const n = ac.createBufferSource();
+    const f = ac.createBiquadFilter();
+    n.buffer = this.noiseBuf;
+    n.loop = true;
+    f.type = 'bandpass';
+    f.Q.value = 1.6;
+    f.frequency.setValueAtTime(breath * 0.2, t);
+    f.frequency.exponentialRampToValueAtTime(breath, t + seconds);
+    // A flutter that quickens, like something about to break loose.
+    const lfo = ac.createOscillator();
+    const deep = ac.createGain();
+    lfo.frequency.setValueAtTime(7, t);
+    lfo.frequency.linearRampToValueAtTime(26, t + seconds);
+    deep.gain.value = 0.09;
+    lfo.connect(deep).connect(out.gain);
+    lfo.start(t);
+    n.connect(f).connect(out);
+    n.start(t);
+    this.rising = {
+      stop: (at) => {
+        out.gain.cancelScheduledValues(at);
+        out.gain.setTargetAtTime(0.0001, at, 0.025);
+        for (const x of [...voices, n, lfo]) x.stop(at + 0.2);
+      },
+    };
+  }
+  swellStop() {
+    if (this.ac && this.rising) this.rising.stop(this.ac.currentTime);
+    this.rising = null;
+  }
+
+  /** The spell leaves the hand. */
+  launch(kind: Flavour, weight: number) {
+    if (!this.ac) return;
+    this.swellStop();
+    const g = Math.min(1.2, weight);
+    this.noise('bandpass', 700, 4200, 0.16, 0.9 * g, 0, 1.2);
+    this.noise('bandpass', 3800, 500, 0.4, 0.5 * g, 0.05, 1.2);
+    this.tone(210, 55, 0.24, 'sine', 0.75 * g);
+    if (kind === 'spark') this.crackle(0.3, 70, 0.5 * g);
+    else if (kind === 'fire') this.noise('lowpass', 1800, 260, 0.6, 0.8 * g, 0, 1, 0.02);
+    else if (kind === 'void') this.tone(700, 50, 0.6, 'sawtooth', 0.18 * g);
+    else if (kind === 'metal') this.noise('highpass', 4200, 1600, 0.07, 0.7 * g);
+    else if (kind === 'rubber') this.tone(150, 820, 0.15, 'triangle', 0.5 * g, 0, 0.01);
+    else if (kind === 'light') this.tone(500, 1700, 0.25, 'sine', 0.2 * g);
+  }
+
+  /** The spell lands. A sharp crack first, then the body of it, then the tail. */
+  land(kind: Flavour, weight: number) {
+    if (!this.ac) return;
+    const g = Math.min(1.7, weight);
+    const long = 0.35 + g * 0.7;
+    this.noise('highpass', 3000, 700, 0.07, 0.9 * g, 0, 1, 0.001);
+    this.tone(170, 30, long, 'sine', g);
+    this.noise('lowpass', 1500, 70, long, 0.75 * g, 0.01);
+    if (g > 0.9) {
+      this.tone(58, 22, long * 1.7, 'sine', 0.8 * g, 0.03, 0.01);
+      this.noise('lowpass', 320, 60, long * 2, 0.5 * g, 0.1, 1, 0.15);
+    }
+    if (kind === 'spark') this.crackle(long, 55, 0.4 * g);
+    else if (kind === 'fire') this.blaze(long * 1.2, 0.5 * g);
+    else if (kind === 'void') this.tone(420, 34, long * 1.5, 'sawtooth', 0.2 * g);
+    else if (kind === 'metal') this.clank(0.6 * g, 0, 1.2);
+    else if (kind === 'rubber') this.noise('bandpass', 1900, 500, 0.13, g, 0, 1.4);
+    else if (kind === 'light') this.tone(1300, 320, long, 'triangle', 0.14 * g);
+    else if (kind === 'wind') this.gust(long * 1.4, 0.45 * g);
+  }
+  beam(seconds: number) {
+    if (!this.ac) return;
+    this.swellStop();
+    this.boom(1.3);
+    this.tone(210, 95, seconds, 'sawtooth', 0.26, 0, 0.02);
+    this.tone(317, 142, seconds, 'sawtooth', 0.15, 0, 0.02);
+    this.noise('lowpass', 4200, 900, seconds * 1.1, 0.75, 0, 1, 0.02);
+    this.noise('bandpass', 700, 380, seconds, 0.4, 0, 3, 0.05);
+  }
+  gale(seconds: number) {
+    if (this.ac) this.gust(seconds * 1.1, 0.7, 0, 260, 1500);
+  }
+  gallopOn() {
+    if (this.ac) this.gallop(4, 0.26);
+  }
+  /** Drawn steel, and the note that hangs in the air when it met something. */
+  slash(hit: boolean) {
+    if (!this.ac) return;
+    this.noise('highpass', 2400, 9000, 0.13, 0.75, 0, 1.4, 0.004);
+    this.tone(3100, 5200, 0.12, 'sine', 0.09);
+    if (!hit) return;
+    this.tone(2093, 2070, 0.9, 'sine', 0.12, 0.05);
+    this.tone(3136, 3110, 0.6, 'sine', 0.07, 0.05);
+    this.noise('bandpass', 1400, 260, 0.3, 0.8, 0.2);
+    this.tone(120, 38, 0.4, 'sine', 0.7, 0.2);
+  }
+  /** Loose stones and beams. */
+  crumble(n: number) {
+    if (!this.ac) return;
+    for (let i = 0; i < Math.min(12, n); i++) {
+      const at = Math.random() * 0.5 + i * 0.03;
+      this.tone(90 + Math.random() * 240, 50, 0.08, 'triangle', 0.22, at, 0.002);
+      this.noise('bandpass', 400 + Math.random() * 1500, 240, 0.09, 0.3, at, 1.5, 0.002);
+    }
+  }
+  thump(weight: number) {
+    if (!this.ac) return;
+    this.tone(105, 26, 0.55, 'sine', 1.1 * weight);
+    this.noise('lowpass', 420, 70, 0.4, 0.8 * weight);
+    this.tone(310, 170, 0.07, 'square', 0.14 * weight);
+  }
+  /** The giant's voice: hollow wood and a long breath. */
+  roar() {
+    if (!this.ac) return;
+    this.tone(88, 47, 1.1, 'sawtooth', 0.34, 0, 0.12);
+    this.tone(131, 66, 1, 'sawtooth', 0.2, 0.03, 0.12);
+    this.noise('bandpass', 520, 240, 1, 0.5, 0, 2, 0.15);
+    for (let i = 0; i < 5; i++) this.tone(420 - i * 40, 230, 0.06, 'triangle', 0.3, i * 0.07);
+  }
+  spit() {
+    if (!this.ac) return;
+    this.tone(300, 900, 0.12, 'sine', 0.2);
+    this.noise('bandpass', 900, 1900, 0.1, 0.2);
+  }
+  pop() {
+    if (!this.ac) return;
+    this.tone(260, 1300, 0.09, 'sine', 0.42);
+    this.noise('bandpass', 1300, 380, 0.16, 0.6, 0.03);
+    this.tone(1568, 1568, 0.2, 'triangle', 0.1, 0.06);
+  }
+  ouch() {
+    if (!this.ac) return;
+    this.boom(1.5);
+    this.tone(330, 110, 0.4, 'sawtooth', 0.22);
+    this.noise('bandpass', 1700, 300, 0.22, 0.9);
   }
 
   /* ------------------------------- Music ------------------------------- */

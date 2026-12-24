@@ -6,7 +6,7 @@ import { lerp } from './math';
 import type { Hand, Pt } from './types';
 
 type V3 = [number, number, number];
-export type PoseName = 'relaxed' | 'palm' | 'fist' | 'peace' | 'crossed' | 'snap' | 'cup' | 'horns' | 'shaka' | 'point' | 'three' | 'gun' | 'thumb';
+export type PoseName = 'relaxed' | 'palm' | 'fist' | 'peace' | 'crossed' | 'snap' | 'cup' | 'horns' | 'shaka' | 'point' | 'three' | 'gun' | 'thumb' | 'pinch';
 
 const MCP: V3[] = [[-0.33, -0.93, 0], [-0.08, -1, -0.02], [0.17, -0.94, 0], [0.38, -0.8, 0.03]];
 const LEN = [[0.42, 0.26, 0.22], [0.47, 0.3, 0.23], [0.43, 0.28, 0.22], [0.33, 0.2, 0.19]];
@@ -59,6 +59,13 @@ const POSES: Record<PoseName, V3[]> = {
   three: build(THUMB_IN, [straight(0, -0.22), straight(1, 0), straight(2, 0.24), curled(3)]),
   gun: build(THUMB_OUT, [straight(0, 0), curled(1), curled(2), curled(3)]),
   thumb: build(THUMB_UP, [curled(0), curled(1), curled(2), curled(3)]),
+  pinch: build(
+    [[-0.3, -0.24, -0.12], [-0.54, -0.5, -0.28], [-0.62, -0.8, -0.42], [-0.6, -1.08, -0.5]],
+    [
+      [[-0.46, -1.24, -0.26], [-0.56, -1.24, -0.42], [-0.62, -1.12, -0.54]], [[-0.08, -1.42, -0.16], [-0.09, -1.66, -0.3], [-0.09, -1.8, -0.42]],
+      straight(2, 0.1, -0.2), straight(3, 0.26, -0.1),
+    ],
+  ),
   cup: build(THUMB_OUT, [straight(0, 0.12, -0.35), straight(1, 0.1, -0.35), straight(2, 0.12, -0.35), straight(3, 0.18, -0.35)]),
 };
 

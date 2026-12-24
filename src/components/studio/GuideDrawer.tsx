@@ -10,6 +10,8 @@ export interface GuidePage { tab: 'signs' | 'combos'; id: string | null }
 
 interface Props {
   page: GuidePage;
+  /** Adds how to slice and aim, which only the quest needs. */
+  quest: boolean;
   onPage: (p: GuidePage) => void;
   onPractise: (id: string) => void;
   onClose: () => void;
@@ -18,7 +20,7 @@ interface Props {
 const LISTED = COMBOS.filter((c) => !c.secret);
 const nameOf = (id: string) => POWERS.find((p) => p.id === id)!.name;
 
-export function GuideDrawer({ page, onPage, onPractise, onClose }: Props) {
+export function GuideDrawer({ page, quest, onPage, onPractise, onClose }: Props) {
   const { tab, id } = page;
   const list: { id: string }[] = tab === 'signs' ? POWERS : LISTED;
   const at = list.findIndex((x) => x.id === id);
@@ -51,6 +53,17 @@ export function GuideDrawer({ page, onPage, onPractise, onClose }: Props) {
       )}
 
       <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto p-4">
+        {!item && quest && tab === 'signs' && (
+          <div className="mb-3 rounded-2xl bg-bone p-4 text-ink">
+            <h3 className="display text-2xl">Slice</h3>
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-[15px] leading-snug">
+              <li>Pinch your thumb and index finger together. Time slows down.</li>
+              <li>Drag a line across what you want to cut.</li>
+              <li>Open the pinch. Everything on the line comes apart.</li>
+            </ol>
+            <p className="mt-3 text-[15px] leading-snug">For the signs below, the ring above your hand shows where they land. Hold a sign to make it bigger, change your hand to let it go.</p>
+          </div>
+        )}
         {!item && tab === 'signs' && (
           <ul className="grid grid-cols-3 gap-2">
             {POWERS.map((p) => (

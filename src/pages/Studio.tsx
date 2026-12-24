@@ -8,6 +8,7 @@ import { DojoDrawer } from '../components/studio/DojoDrawer';
 import { FloatingDock } from '../components/studio/FloatingDock';
 import { GuideDrawer, type GuidePage } from '../components/studio/GuideDrawer';
 import { MangaModal, OfferCard } from '../components/studio/MangaModal';
+import { QuestHud } from '../components/studio/QuestHud';
 import { PermissionGate } from '../components/studio/PermissionGate';
 import { SignCoach } from '../components/studio/SignCoach';
 import { SoundPanel } from '../components/studio/SoundPanel';
@@ -26,10 +27,11 @@ export default function Studio() {
   const video = useRef<HTMLVideoElement>(null);
   const demo = useRef<HTMLCanvasElement>(null);
   const vfx = useRef<HTMLCanvasElement>(null);
+  const world = useRef<HTMLCanvasElement>(null);
   const start = isMode(mode) ? mode : 'solo';
 
   useEffect(() => {
-    const s = new CastSession(stage.current!, video.current!, demo.current!, vfx.current!, start);
+    const s = new CastSession(stage.current!, video.current!, demo.current!, vfx.current!, world.current!, start);
     setSession(s);
     if (import.meta.env.DEV) (window as unknown as { aura: CastSession }).aura = s;
     return () => s.dispose();
@@ -43,14 +45,23 @@ export default function Studio() {
       <div className="relative min-h-0 flex-1 text-white/60">
         <div
           ref={stage}
-          className="absolute inset-0 overflow-hidden border border-white/15 bg-coal will-change-transform"
+          data-mode={start}
+          className="stage absolute inset-0 overflow-hidden border border-white/15 bg-coal will-change-transform"
+          onPointerDown={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            session?.strokeStart((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+          }}
+          onPointerUp={() => session?.strokeEnd()}
+          onPointerCancel={() => session?.strokeEnd()}
           onPointerMove={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             session?.setPointer((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
           }}
         >
-          <video ref={video} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
-          <canvas ref={demo} className="absolute inset-0 h-full w-full object-cover" />
+          <canvas ref={world} className="stage-world absolute inset-0 h-full w-full" />
+          <video ref={video} playsInline muted className="stage-cam absolute inset-0 h-full w-full -scale-x-100 object-cover" />
+          <canvas ref={demo} className="stage-demo absolute inset-0 h-full w-full object-cover" />
           <div aria-hidden className="stage-grid absolute inset-0" />
           <canvas ref={vfx} className="absolute inset-0 h-full w-full" />
         </div>
@@ -128,7 +139,8 @@ function Overlay({ session }: { session: CastSession }) {
       else if (k === ' ' && v.mode === 'dojo') {
         e.preventDefault();
         if (!e.repeat) session.startCapture();
-      } else if (/^[1-9]$/.test(k) && !e.repeat) session.trigger(POWERS[Number(k) - 1].id);
+      } else if (k === 'r' && !e.repeat && v.mode === 'quest') session.rebuildStage();
+      else if (/^[1-9]$/.test(k) && !e.repeat) session.trigger(POWERS[Number(k) - 1].id);
     };
     const up = (e: KeyboardEvent) => {
       if (e.key === ' ') session.stopCapture();
@@ -144,20 +156,21 @@ function Overlay({ session }: { session: CastSession }) {
   if (!running) return <PermissionGate session={session} view={view} />;
   return (
     <>
-      <Telemetry view={view} />
+      {view.mode !== 'quest' && <Telemetry view={view} />}
+      {view.mode === 'quest' && <QuestHud session={session} view={view} />}
       {view.mode === 'training' && !music && <TrainingPanel session={session} view={view} onHelp={showHow} />}
       {view.mode === 'versus' && <BattleHud session={session} view={view} />}
       {!music && !view.panel && view.mode !== 'training' && <SignCoach view={view} />}
       <BannerSlam banner={view.banner} />
-      <FloatingDock
+      {(view.mode !== 'quest' || view.quest?.phase === 'playing') && <FloatingDock
         session={session} view={view} shifted={dojo || guide} dojoOpen={dojo} guideOpen={guide} musicOpen={music}
         onMusic={() => setMusic((m) => !m)} onDojo={toggleDojo} onGuide={toggleGuide}
-      />
+      />}
       <AnimatePresence>
         {music && <SoundPanel key="music" session={session} view={view} onClose={() => setMusic(false)} />}
         {dojo && <DojoDrawer key="dojo" session={session} view={view} onClose={() => setDojo(false)} />}
         {guide && (
-          <GuideDrawer key="guide" page={page} onPage={setPage} onClose={() => setGuide(false)}
+          <GuideDrawer key="guide" quest={view.mode === 'quest'} page={page} onPage={setPage} onClose={() => setGuide(false)}
             onPractise={(id) => {
               setGuide(false);
               practise(id);

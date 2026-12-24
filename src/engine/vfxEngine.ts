@@ -21,6 +21,9 @@ export const DIAL_MAX = 800;
 /** Skin of the drawn hands in demo mode, and the fallback when the camera cannot tell. */
 export const PUPPET_SKIN = '#F1C7A5';
 
+const BARE = { skin: PUPPET_SKIN, shade: '#D99B78', cuff: '#EDEAE3' };
+const GLOVE: typeof BARE = { skin: '#4B3A8C', shade: '#2C1F5E', cuff: '#FFCF5A' };
+
 /** The middle one of a few sampled pixels, lifted a little because flat colour looks darker than a photo. */
 export function skinTone(seen: number[][]): string {
   const lit = seen.filter((q) => q[3] > 200).sort((a, b) => a[0] + a[1] + a[2] - (b[0] + b[1] + b[2]));
@@ -68,12 +71,16 @@ export interface Scene {
   dummy: { state: Dummy; x: number } | null;
   /** Draws synthetic hands as solid cartoon hands, for demo mode. */
   puppetHands: boolean;
+  /** Dresses those hands in the caster's gloves of the quest. */
+  gloves?: boolean;
   /** Demo mode's hero on a clear background, so effects can pass behind the exact outline. */
   figure: HTMLCanvasElement | null;
+  /** Where the quest's next technique will land, 0 to 1. */
+  sight?: { x: number; y: number; color: string } | null;
 }
 
 interface Pulse extends V2 { color: string; size: number; t: number }
-interface DamageText extends V2 { text: string; color: string; t: number; big: boolean }
+interface DamageText extends V2 { text: string; color: string; t: number; big: boolean; small?: boolean }
 interface TitleCard { kanji: string; name: string; palette: Palette; t: number; side: 1 | -1; boosted: boolean; life: number }
 
 export class VfxEngine implements Stage {
@@ -221,8 +228,12 @@ export class VfxEngine implements Stage {
   slowmo(seconds: number) {
     this.slowLeft = seconds;
   }
-  damage(x: number, y: number, amount: number, color: string, big = false) {
-    this.texts.push({ x, y, text: amount < 0 ? `+${-amount}` : `-${amount}`, color, t: 0, big });
+  damage(x: number, y: number, amount: number, color: string, big = false, small = false) {
+    this.texts.push({ x, y, text: amount < 0 ? `+${-amount}` : `-${amount}`, color, t: 0, big, small });
+  }
+  /** A short shout over the picture. */
+  word(x: number, y: number, text: string, color: string) {
+    this.texts.push({ x, y, text, color, t: 0, big: false, small: true });
   }
   title(kanji: string, name: string, palette: Palette, side: 1 | -1, boosted: boolean, life = 1.25) {
     this.titles = this.titles.filter((t) => t.side !== side);
@@ -292,7 +303,8 @@ export class VfxEngine implements Stage {
     if (scene.dummy) this.drawDummy(ctx, scene.dummy);
     if (!this.clean && this.dimNow > 0.01) this.drawDim(ctx);
     this.drawBackLayer(ctx, scene);
-    if (scene.puppetHands) this.drawPuppets(ctx, scene.hands);
+    if (scene.sight && !this.clean) this.drawSight(ctx, scene.sight);
+    if (scene.puppetHands) this.drawPuppets(ctx, scene.hands, scene.gloves ? GLOVE : BARE);
     for (const x of this.effects) x.e.front(ctx, this);
     if (scene.battle) this.drawBattle(ctx, scene.battle);
     for (const e of scene.eyes) this.drawEyes(ctx, e);
@@ -433,7 +445,28 @@ export class VfxEngine implements Stage {
   }
 
   /** Cartoon glove hands for demo mode: ink outline, flat fill, one shade. */
-  private drawPuppets(ctx: Ctx, hands: Hand[]) {
+  private drawSight(ctx: Ctx, s: { x: number; y: number; color: string }) {
+    const r = this.h * 0.03;
+    ctx.save();
+    ctx.translate(s.x * this.w, s.y * this.h);
+    ctx.lineCap = 'round';
+    for (const [width, color] of [[7, '#0A0A0C'], [3, s.color]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        ctx.moveTo(Math.cos(a - 0.45) * r, Math.sin(a - 0.45) * r);
+        ctx.arc(0, 0, r, a - 0.45, a + 0.45);
+      }
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0.01, 0);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawPuppets(ctx: Ctx, hands: Hand[], dress: typeof BARE) {
     for (const hand of hands) {
       const s = this.len(palmSize(hand));
       const P = hand.pts.map(this.px);
@@ -461,12 +494,12 @@ export class VfxEngine implements Stage {
         c.forEach((i, k) => ctx[k ? 'lineTo' : 'moveTo'](P[i].x, P[i].y));
       };
       const ink = '#0A0A0C';
-      const skin = PUPPET_SKIN;
+      const { skin, shade, cuff } = dress;
       wrist();
       ctx.strokeStyle = ink;
       ctx.lineWidth = s * 0.72;
       ctx.stroke();
-      ctx.strokeStyle = '#EDEAE3';
+      ctx.strokeStyle = cuff;
       ctx.lineWidth = s * 0.62;
       ctx.stroke();
       palm();
@@ -482,7 +515,7 @@ export class VfxEngine implements Stage {
         ctx.strokeStyle = ink;
         ctx.lineWidth = s * 0.31;
         ctx.stroke();
-        ctx.strokeStyle = '#D99B78';
+        ctx.strokeStyle = shade;
         ctx.lineWidth = s * 0.22;
         ctx.stroke();
         ctx.save();
@@ -840,7 +873,7 @@ export class VfxEngine implements Stage {
       ctx.rotate(-0.08);
       ctx.scale(k, k);
       ctx.textAlign = 'center';
-      inkText(ctx, d.text, 0, 0, this.h * (d.big ? 0.15 : 0.1), d.color);
+      inkText(ctx, d.text, 0, 0, this.h * (d.big ? 0.15 : d.small ? 0.055 : 0.1), d.color);
       ctx.restore();
     }
     this.texts = this.texts.filter((d) => d.t < 1.1);

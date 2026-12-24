@@ -8,7 +8,7 @@ import { BattleEngine, CpuBrain, energyCost, TRAVEL, type Projectile, type Attac
 import { ChantListener, matchesChant } from './chant';
 import { OverdriveTracker, type SealState } from './comboEngine';
 import { DEMO_MOVES, moveDemoHand, newDemoHand, toHand, type DemoHandState, type DemoStep } from './demoHands';
-import { coachSign, features, isGaugePose, KnnClassifier, palmCenter, type Sample } from './gestureClassifier';
+import { coachSign, features, isGaugePose, KnnClassifier, palmCenter, palmSize, type Sample } from './gestureClassifier';
 import { Dummy } from './dummy';
 import { openCamera, Tracker, type CameraError } from './handTracking';
 import { clamp, lerp, pick, rand } from './math';
@@ -21,8 +21,12 @@ import { DIAL_MAX, VfxEngine, type EyeView, type Scene } from './vfxEngine';
 import type { Anchor, Effect } from './vfx/effect';
 import { KiCharge } from './vfx/anime';
 import type { DemoStage } from '../heroes/DemoStage';
+import { PinchReader, lineOf, type Dot } from '../realm/pinch';
+import type { QuestView, StageId } from '../realm/quest';
+import type { Realm, RealmEvent } from '../realm/realm';
+import type { Spell } from '../realm/spells';
 
-export type Mode = 'solo' | 'training' | 'versus' | 'dojo' | 'gauge';
+export type Mode = 'quest' | 'solo' | 'training' | 'versus' | 'dojo' | 'gauge';
 export type Status = 'idle' | 'loading' | 'live' | 'demo';
 
 export interface Banner {
@@ -88,6 +92,9 @@ export interface View {
   /** Snapshot that is open in the share modal. */
   panel: Snapshot | null;
   scan: { active: boolean; level: number; best: number };
+  quest: QuestView | null;
+  /** This browser cannot draw the 3D world. */
+  noWorld: boolean;
 }
 
 interface Live {
@@ -112,6 +119,10 @@ function storage() {
     return null;
   }
 }
+/** Holds are short in the quest: a spell should answer the hand at once. */
+const QUEST_HOLD = 190;
+/** How much further the glove travels than the hand in front of the camera. */
+const REACH = 1.35;
 const DUMMY_X = 0.83;
 /** Techniques that draw more of the caster's arm, so they need its colour. */
 const RUBBER: ReadonlySet<string> = new Set(['pistol', 'gatling', 'bazooka', 'redhawk']);
@@ -166,11 +177,22 @@ export class CastSession {
   private rivalHurt = 0;
   private lowFps = 0;
 
+  private realm: Realm | null = null;
+  private realmLoading = false;
+  private pinch = new PinchReader();
+  /** The spell in the player's hand and the sign that holds it. */
+  private spell: { spell: Spell; sign: string } | null = null;
+  /** A line drawn with the mouse or a finger on the glass, in picture units. */
+  private stroke: Dot[] | null = null;
+  /** What a plain click casts in demo mode. */
+  private favourite = 'cranes';
+
   constructor(
     private root: HTMLElement,
     private video: HTMLVideoElement,
     private demoCanvas: HTMLCanvasElement,
     vfxCanvas: HTMLCanvasElement,
+    private worldCanvas: HTMLCanvasElement,
     mode: Mode,
   ) {
     this.vfx = new VfxEngine(vfxCanvas, (c, w, h) => this.drawSource(c, w, h));
@@ -182,8 +204,10 @@ export class CastSession {
       seals: [noSeals(), noSeals()], charge: [0, 0],
       battle: { phase: 'ready', hp: [100, 100], energy: [60, 60], buff: [false, false], guard: [false, false], burn: [false, false], chill: [false, false], timer: 99, winner: null, balance: 0 },
       banner: null, pack: loadPack(), capture: { active: false, count: 0, target: SAMPLE_TARGET, hands: 0 },
-      offer: null, panel: null, scan: { active: false, level: 0, best: 0 },
+      offer: null, panel: null, scan: { active: false, level: 0, best: 0 }, quest: null, noWorld: false,
     };
+    // The world is a big download, so it starts while the player reads the first screen.
+    if (mode === 'quest') import('../realm/realm').catch(() => {});
     this.rebuild();
   }
 
@@ -229,7 +253,12 @@ export class CastSession {
       this.stopStream();
       return this.patch({ status: 'idle', error: 'model' });
     }
+    if (this.view.mode === 'quest') {
+      this.patch({ loading: 'Building the world' });
+      await this.loadRealm();
+    }
     if (this.disposed) return this.tracker.close();
+    this.video.dataset.on = '';
     this.patch({ status: 'live' });
     if (this.view.mode === 'versus' && this.view.cpu) void this.loadStage();
     this.begin();
@@ -238,7 +267,7 @@ export class CastSession {
   async startDemo() {
     this.audio.unlock();
     this.patch({ status: 'loading', error: null, loading: 'Setting the stage' });
-    await this.loadStage();
+    await (this.view.mode === 'quest' ? this.loadRealm() : this.loadStage());
     if (this.disposed) return;
     this.demo.hands = [newDemoHand(-1, 0.62, 0.62, false), newDemoHand(-2, 1.16, 0.62, true)];
     this.patch({ status: 'demo', cpu: this.view.mode === 'versus' ? true : this.view.cpu });
@@ -249,6 +278,23 @@ export class CastSession {
     if (this.stage) return;
     const { DemoStage } = await import('../heroes/DemoStage');
     if (!this.disposed && !this.stage) this.stage = new DemoStage(this.demoCanvas);
+  }
+
+  private async loadRealm() {
+    if (this.realm || this.realmLoading) return;
+    this.realmLoading = true;
+    try {
+      const { Realm } = await import('../realm/realm');
+      const realm = await Realm.create(this.worldCanvas, this.audio, (e) => this.onRealm(e), storage());
+      if (this.disposed) return realm.dispose();
+      this.realm = realm;
+      this.patch({ quest: realm.questView(), noWorld: false });
+    } catch (e) {
+      console.error(e);
+      this.patch({ noWorld: true });
+    } finally {
+      this.realmLoading = false;
+    }
   }
 
   private begin() {
@@ -274,6 +320,7 @@ export class CastSession {
     this.stopStream();
     this.tracker.close();
     this.chantEar.stop();
+    this.realm?.dispose();
     this.audio.dispose();
   }
 
@@ -298,6 +345,10 @@ export class CastSession {
     void this.tracker.setPlayers(this.players());
     if (mode === 'versus' && this.running) this.rematch();
     if (mode === 'versus' && this.view.cpu) void this.loadStage();
+    if (mode === 'quest') {
+      this.realm?.menu();
+      if (this.running) void this.loadRealm();
+    } else if (this.view.status === 'demo') void this.loadStage();
   }
   setCpu(cpu: boolean) {
     // Demo mode has one mouse, so the right side always belongs to the computer.
@@ -406,6 +457,10 @@ export class CastSession {
     this.audio.chargeStop();
     this.demo.queue = [];
     this.demo.left = 0;
+    this.dropSpell();
+    this.stroke = null;
+    this.pinch.reset();
+    this.realm?.draw(null);
   }
   rematch() {
     this.resetRound();
@@ -434,10 +489,13 @@ export class CastSession {
       }
     } else {
       this.moveDemo(dt);
-      // Phones crop the sides away, so the fighter stands relative to what is visible.
-      const at = mode === 'versus' ? this.vfx.unpx({ x: this.vfx.w * 0.2, y: 0 }).x / (16 / 9) : 0.5;
-      this.stage?.render(now / 1000, at, this.live[0]?.power.school ?? null);
-      this.faces = this.stage ? [this.stage.face(at)] : [];
+      if (mode === 'quest') this.faces = [];
+      else {
+        // Phones crop the sides away, so the fighter stands relative to what is visible.
+        const at = mode === 'versus' ? this.vfx.unpx({ x: this.vfx.w * 0.2, y: 0 }).x / (16 / 9) : 0.5;
+        this.stage?.render(now / 1000, at, this.live[0]?.power.school ?? null);
+        this.faces = this.stage ? [this.stage.face(at)] : [];
+      }
     }
     if (this.stage && mode === 'versus' && this.view.cpu) this.stage.renderRival(now / 1000, this.live[1]?.power.school ?? null);
 
@@ -445,6 +503,7 @@ export class CastSession {
     this.updateGauge(dt);
     this.updateSides(now);
     if (mode === 'versus') this.updateBattle(dt);
+    else if (mode === 'quest') this.updateRealm(dt, now);
     else if (this.view.dummy) this.updateDummy(dt);
 
     this.scene = this.buildScene(now);
@@ -467,8 +526,11 @@ export class CastSession {
     if (this.frames.length < 38 && document.visibilityState === 'visible') this.lowFps++;
     else this.lowFps = 0;
     if (this.lowFps > 110) {
-      this.vfx.setQuality(0.66);
-      this.lowFps = -1e9;
+      if (this.view.mode === 'quest' && this.realm?.view.lower()) this.lowFps = 0;
+      else {
+        this.vfx.setQuality(0.66);
+        this.lowFps = -1e9;
+      }
     }
   }
 
@@ -499,6 +561,7 @@ export class CastSession {
       capture: { ...this.view.capture, hands: this.hands.length },
       scan: { ...this.view.scan, active: this.scan.t > 0, level: Math.round(this.scan.level) },
       training: this.view.mode === 'training' ? this.trainer.view() : null,
+      quest: this.realm?.questView() ?? null,
     });
     this.audio.setOverdrive(this.view.overdrive);
   }
@@ -510,6 +573,7 @@ export class CastSession {
 
   private coach(now: number): Coach | null {
     if (this.view.status !== 'live' || this.view.mode === 'gauge' || this.view.capture.active) return null;
+    if (this.view.mode === 'quest' && (this.view.quest?.phase !== 'playing' || this.pinching)) return null;
     const ch = this.readers[0].charge;
     const target = this.view.mode === 'training' ? this.trainer.target : null;
     if (target && ch.sign !== target) {
@@ -556,16 +620,18 @@ export class CastSession {
       const hands = this.handsOf(side);
       // While recording a new sign, casting would only get in the way. Before the bell, a hold must not be
       // used up, so that a sign held through the countdown goes off when the fight starts.
-      const quiet = scanning || this.view.capture.active || (this.view.mode === 'versus' && (this.battle.phase === 'ready' || this.battle.phase === 'intro'));
+      const quest = this.view.mode === 'quest';
+      const quiet = scanning || (quest && (this.pinching || !this.stageOn)) || this.view.capture.active || (this.view.mode === 'versus' && (this.battle.phase === 'ready' || this.battle.phase === 'intro'));
       const { cast, changed, fire } = reader.read(hands, now, {
         allowed: this.allowed, knn: this.knn, face: this.faceOf(side), quiet,
-        hint: this.view.mode === 'training' && side === 0 ? this.trainer.target : null, chargeMs: (id) => this.powers.get(id)?.chargeMs ?? 350,
+        hint: this.view.mode === 'training' && side === 0 ? this.trainer.target : null, chargeMs: (id) => (quest ? Math.min(QUEST_HOLD, this.powers.get(id)?.chargeMs ?? 350) : (this.powers.get(id)?.chargeMs ?? 350)),
       });
       if (changed) {
         this.audio.chargeStop();
-        if (ch.sign && this.mayCast(side)) this.audio.chargeStart((this.powers.get(ch.sign)?.chargeMs ?? 350) / 1000);
+        if (ch.sign && !quest && this.mayCast(side)) this.audio.chargeStart((this.powers.get(ch.sign)?.chargeMs ?? 350) / 1000);
       }
-      this.followLive(side);
+      if (quest) this.followSpell();
+      else this.followLive(side);
       if (cast) this.lockSign(side, cast, now);
       if (fire) this.releaseWave(side, now);
     }
@@ -600,6 +666,10 @@ export class CastSession {
     const ids = this.readers[side].charge.match?.handIds ?? [];
     const ultimate = this.readers[side].combos.push(id, now);
     if (side === 0) this.trained(this.trainer.onSeal(id));
+    if (this.view.mode === 'quest') {
+      this.audio.seal(this.readers[side].combos.state(now).chain.length || 3);
+      return this.castInRealm(ultimate ?? power, id, ids, now);
+    }
     if (ultimate) return this.castAs(side, ultimate, id, ids, now);
     this.audio.seal(this.readers[side].combos.state(now).chain.length);
     // The seal still counts without the energy to cast it, so a chain survives an empty bar.
@@ -642,6 +712,10 @@ export class CastSession {
   }
 
   private releaseWave(side: Side, now: number) {
+    if (this.view.mode === 'quest') {
+      this.waveUntil = now + 1900;
+      return this.dropSpell();
+    }
     const power = this.powers.get('river');
     if (power) this.castAs(side, power, 'river', this.live[side]?.ids ?? [], now);
   }
@@ -705,9 +779,12 @@ export class CastSession {
   trigger(id: string) {
     if (!this.running) return;
     this.audio.unlock();
+    if (this.view.mode === 'quest' && !this.stageOn) return;
     const combo = [...COMBOS, ...this.view.pack.combos].find((c) => c.id === id);
+    if (!combo) this.favourite = id;
     const moves = (x: string) => DEMO_MOVES[x];
     if (this.view.status === 'demo') {
+      const quest = this.view.mode === 'quest';
       const ids = combo ? combo.sequence : [id];
       if (ids.every(moves)) {
         this.demo.queue = ids.flatMap((x, i) => {
@@ -715,7 +792,7 @@ export class CastSession {
           // Inside a chain each seal is quick. The last one gets its full performance.
           const first = i === 0 ? 0.25 : 0;
           const reach = steps[0].raise || steps[0].hands === 2 ? 0.55 : 0;
-          return i < ids.length - 1 ? [{ ...steps[0], seconds: 0.85 + first + reach }] : steps;
+          return i < ids.length - 1 ? [{ ...steps[0], seconds: 0.85 + first + reach }] : steps.map((s) => (quest && x !== 'river' && x !== 'hammer' ? { ...s, seconds: Math.min(s.seconds, 1.2) } : s));
         });
         this.demo.left = 0;
         return;
@@ -723,6 +800,11 @@ export class CastSession {
     }
     const power = combo ?? this.powers.get(id);
     if (!power) return;
+    if (this.view.mode === 'quest') {
+      this.castInRealm(power, `preview:${id}`, [], this.last);
+      this.after(isCombo(power) ? 50 : 700, () => this.dropSpell());
+      return;
+    }
     if (this.view.mode === 'versus' && (this.battle.phase !== 'fight' || !this.battle.canCast(0, power))) return this.refuse(0);
     this.castAs(0, power, `preview:${id}`, this.handsOf(0).map((h) => h.id), this.last);
   }
@@ -915,10 +997,173 @@ export class CastSession {
 
   /* ------------------------------ Demo hands ------------------------------ */
 
+  /* ------------------------------ Quest ------------------------------ */
+
+  private get stageOn() {
+    return this.realm?.quest.phase === 'playing';
+  }
+  /** Both hands steer the wave until it has burned out. */
+  private waveUntil = 0;
+  /** A cut is being drawn, by hand or by mouse. */
+  private pinching = false;
+
+  startStage(stage: StageId) {
+    if (!this.realm) return;
+    this.resetRound();
+    this.audio.unlock();
+    this.realm.start(stage);
+    this.patch({ score: 0, offer: null, quest: this.realm.questView() });
+    if (this.view.track === 'off' || this.view.track === 'giant' || this.view.track === 'sakuga') this.setTrack(stage === 'giant' ? 'giant' : 'sakuga');
+  }
+  leaveStage() {
+    this.resetRound();
+    this.realm?.menu();
+    this.setTrack('off');
+    this.patch({ quest: this.realm?.questView() ?? null });
+  }
+  rebuildStage() {
+    if (this.realm?.quest.stage === 'playground') this.realm.rebuild();
+  }
+
+  private updateRealm(dt: number, now: number) {
+    const r = this.realm;
+    if (!r) return;
+    const { w, h } = this.vfx;
+    const on = (d: Dot): Dot => {
+      const p = this.vfx.px(this.reach(d));
+      return { x: p.x / w, y: p.y / h };
+    };
+    const p = this.stageOn && !this.stroke ? this.pinch.update(this.hands, now) : null;
+    this.pinching = !!this.stroke || !!p?.drawing;
+    const path = this.stroke ?? (p?.drawing ? p.path : null);
+    if (path && this.stageOn) {
+      this.dropSpell();
+      const from = on(path[0]);
+      const to = on(path[path.length - 1]);
+      r.draw([from, to]);
+    } else if (r.drawing) r.draw(null);
+    if (p?.cut) this.cutAlong(p.cut);
+
+    const ids = this.readers[0].charge.match?.handIds;
+    const mine = this.hands.filter((q) => ids?.includes(q.id));
+    const lead = this.spell?.sign === 'river' || now < this.waveUntil ? this.hands.slice(0, 2) : mine.length ? mine : this.hands.slice(0, 1);
+    const tip = this.pinching && path ? path[path.length - 1] : null;
+    const c = lead.map(palmCenter);
+    const aim = tip ?? (c.length ? { x: c.reduce((n, q) => n + q.x, 0) / c.length, y: c.reduce((n, q) => n + q.y, 0) / c.length } : null);
+    r.view.resize(this.root.clientWidth, this.root.clientHeight);
+    r.update(dt, aim && on(aim));
+    this.showTally();
+    r.render();
+  }
+  /** Small moves of a real hand reach the whole field, so nobody has to stretch. A mouse needs no help. */
+  private reach(d: Dot): Dot {
+    if (this.view.status !== 'live' || this.stroke) return d;
+    const c = this.vfx.unpx({ x: this.vfx.w / 2, y: this.vfx.h / 2 });
+    return { x: c.x + (d.x - c.x) * REACH, y: c.y + (d.y - c.y) * REACH };
+  }
+  /** The player's hands as gloves of one size, however near the camera they are. */
+  private gloves(): Hand[] {
+    if (this.view.status !== 'live') return this.hands;
+    const middle = (hs: Hand[]) => {
+      const c = hs.map(palmCenter);
+      return { x: c.reduce((n, q) => n + q.x, 0) / c.length, y: c.reduce((n, q) => n + q.y, 0) / c.length };
+    };
+    const ids = this.readers[0].charge.match?.handIds ?? [];
+    const pair = ids.length > 1 ? this.hands.filter((h) => ids.includes(h.id)) : [];
+    return this.hands.map((h) => {
+      const k = Math.min(1, 0.1 / palmSize(h));
+      // While a line is drawn the fingertips lead, otherwise the palm does. Two hands of one sign stay together.
+      const from = this.pinching ? { x: (h.pts[4].x + h.pts[8].x) / 2, y: (h.pts[4].y + h.pts[8].y) / 2 } : middle(pair.includes(h) ? pair : [h]);
+      const to = this.reach(from);
+      return { ...h, pts: h.pts.map((p) => ({ x: to.x + (p.x - from.x) * k, y: to.y + (p.y - from.y) * k, z: p.z * k })) };
+    });
+  }
+  private cutAlong([a, b]: [Dot, Dot]) {
+    const { w, h } = this.vfx;
+    const [p, q] = [this.vfx.px(this.reach(a)), this.vfx.px(this.reach(b))];
+    this.realm?.cut({ x: p.x / w, y: p.y / h }, { x: q.x / w, y: q.y / h });
+    this.readers[0].charge.reset();
+    navigator.vibrate?.(30);
+  }
+
+  private castInRealm(power: Power | Combo, sign: string, ids: number[], now: number) {
+    const r = this.realm;
+    if (!r || !this.stageOn) return;
+    const ultimate = isCombo(power);
+    const boosted = this.takeChant(power.chants, now);
+    const spell = r.cast({
+      id: power.id, vfx: power.vfx, palette: power.palette, power: power.power, boost: boosted ? RULES.chantBoost : 1,
+      ultimate, style: ultimate ? power.style : undefined, hits: power.hits ?? 1,
+    });
+    this.spell = { spell, sign };
+    if (sign === 'river' && !ultimate) this.readers[0].startWave(now, this.hands.filter((h) => ids.includes(h.id)));
+    this.vfx.title(power.kanji, power.name, power.palette, this.view.status === 'live' || r.aim.x < 0.5 ? 1 : -1, boosted, ultimate ? 1.3 : 0.7);
+    this.drives[0].push(power.id, now);
+    navigator.vibrate?.(ultimate ? [40, 30, 90] : 30);
+  }
+  /** Lets go of what the hand holds when its sign ends. */
+  private followSpell() {
+    const s = this.spell;
+    if (!s) return;
+    if (s.spell.dead) this.spell = null;
+    else if (s.sign !== 'river' && !s.sign.startsWith('preview:') && this.readers[0].charge.sign !== s.sign) this.dropSpell();
+  }
+  private dropSpell() {
+    this.spell?.spell.release();
+    this.spell = null;
+  }
+
+  private onRealm(e: RealmEvent) {
+    const v = this.vfx;
+    if (e.type === 'damage') {
+      // One blow can land on several slabs. It reads better as one number.
+      const t = this.tally;
+      if (t && Math.abs(t.at.x - e.at.x) < 0.12) {
+        t.amount += e.amount;
+        t.big ||= e.big;
+      } else {
+        this.showTally();
+        this.tally = { ...e };
+      }
+    }
+    else if (e.type === 'score') v.word(clamp(e.at.x, 0.12, 0.88) * v.w, clamp(e.at.y, 0.2, 0.7) * v.h, e.word, '#FFD600');
+    else if (e.type === 'say') this.banner({ kind: 'info', text: e.text, sub: e.sub, color: e.color }, e.ms);
+    else {
+      this.dropSpell();
+      if (e.won) {
+        this.audio.combo();
+        this.audio.ko();
+      }
+      this.banner({ kind: 'ko', text: e.won ? 'VICTORY' : 'KNOCKED OUT', color: e.won ? '#FFD600' : '#FF003C' }, 1500);
+    }
+  }
+
+  private tally: { amount: number; at: Dot; color: string; big: boolean } | null = null;
+  private showTally() {
+    const t = this.tally;
+    this.tally = null;
+    if (t) this.vfx.damage(clamp(t.at.x, 0.1, 0.9) * this.vfx.w, clamp(t.at.y, 0.12, 0.8) * this.vfx.h, t.amount, t.color, t.big || t.amount > 70, t.amount < 20);
+  }
+
+  /** Press, drag, let go: the same cut with a mouse or a finger. A plain click casts the last technique. */
+  strokeStart(x: number, y: number) {
+    this.setPointer(x, y);
+    if (this.view.mode === 'quest' && this.stageOn) this.stroke = [this.demo.pointer];
+  }
+  strokeEnd() {
+    const s = this.stroke;
+    this.stroke = null;
+    if (!s) return;
+    const line = lineOf(s);
+    if (line) this.cutAlong(line);
+    else if (this.view.status === 'demo') this.trigger(this.favourite);
+  }
+
   /** Pointer position in the stage, as shares of its size. */
   setPointer(x: number, y: number) {
     const p = this.vfx.unpx({ x: x * this.vfx.w, y: y * this.vfx.h });
     this.demo.pointer = p;
+    if (this.stroke) this.stroke.push(p);
   }
 
   private moveDemo(dt: number) {
@@ -930,10 +1175,12 @@ export class CastSession {
     }
     const versus = this.view.mode === 'versus';
     const view = [this.vfx.unpx({ x: 0, y: 0 }), this.vfx.unpx({ x: this.vfx.w, y: this.vfx.h })];
+    const quest = this.view.mode === 'quest';
+    if (this.stroke && this.stroke.length > 1) d.step = { pose: 'pinch', hands: 1, rot: -0.1, seconds: 0 };
     const s = d.step;
-    const size = 0.125;
+    const size = quest ? 0.1 : 0.125;
     const px = clamp(d.pointer.x, view[0].x + 0.12, versus ? lerp(view[0].x, view[1].x, 0.44) : view[1].x - 0.12);
-    const py = s?.raise ? 0.15 : clamp(d.pointer.y, 0.36, 0.8);
+    const py = s?.raise && !quest ? 0.15 : quest ? clamp(d.pointer.y + (this.stroke ? 0 : 0.2), 0.2, 0.95) : clamp(d.pointer.y, 0.36, 0.8);
     const two = s?.hands === 2;
     const gap = ((s?.gap ?? 0) * size) / 2;
     const [a, b] = d.hands;
@@ -982,7 +1229,7 @@ export class CastSession {
   private updateGauge(dt: number) {
     const s = this.scan;
     s.cool -= dt;
-    if (this.view.mode === 'versus') return;
+    if (this.view.mode === 'versus' || this.view.mode === 'quest') return;
     const face = this.faces[0] ?? null;
     const hand = this.view.capture.active || this.view.status === 'demo' ? null : isGaugePose(this.hands, face);
     if (s.t <= 0) {
@@ -1033,7 +1280,7 @@ export class CastSession {
     const s = this.scan;
     const face = this.faces[0];
     return {
-      hands: this.hands,
+      hands: this.view.mode === 'quest' ? this.gloves() : this.hands,
       faces: this.faces,
       charges: this.readers.flatMap(({ charge: ch }) =>
         ch.sign && !ch.fired && ch.match ? [{ handIds: ch.match.handIds, progress: ch.progress, color: this.powers.get(ch.sign)?.palette.main ?? '#fff' }] : [],
@@ -1052,12 +1299,20 @@ export class CastSession {
       dummy: !versus && this.view.dummy ? { state: this.moku, x: DUMMY_X } : null,
       rival: rivalOn ? { canvas: this.stage!.rivalCanvas, x: 0.81, hurt: this.rivalHurt } : null,
       skeleton: this.view.skeleton,
-      puppetHands: this.view.status === 'demo',
-      figure: this.view.status === 'demo' && this.stage ? this.stage.figure : null,
+      puppetHands: this.view.mode === 'quest' ? this.stageOn : this.view.status === 'demo',
+      gloves: this.view.mode === 'quest',
+      sight: this.stageOn && !this.pinching && this.hands.length ? { ...this.realm!.sight, color: this.spell ? this.spell.spell.color : '#FFFFFF' } : null,
+      figure: this.view.status === 'demo' && this.view.mode !== 'quest' && this.stage ? this.stage.figure : null,
     };
   }
 
   private drawSource(c: CanvasRenderingContext2D, w: number, h: number) {
+    if (this.view.mode === 'quest' && this.realm) {
+      // A WebGL picture is only readable right after it was drawn.
+      this.realm.render();
+      c.drawImage(this.worldCanvas, 0, 0, w, h);
+      return;
+    }
     const live = this.view.status === 'live';
     const src = live ? this.video : this.demoCanvas;
     const sw = live ? this.video.videoWidth : this.demoCanvas.width;
@@ -1083,8 +1338,8 @@ export class CastSession {
     if (!this.scene) return null;
     const { photo, vfx } = this.vfx.freezeLayers(this.scene);
     const at = this.live[side]?.effect.o.anchor() ?? { x: this.vfx.w / 2, y: this.vfx.h * 0.45 };
-    const mode = tag ?? { solo: 'SOLO', training: 'TRAINING', versus: 'VERSUS 2P', dojo: 'SIGN DOJO', gauge: 'GAUGE' }[this.view.mode];
-    const power = this.view.mode === 'versus' ? this.battle.fighters[side].score : Math.max(this.view.score, this.scan.locked ? this.scan.target * 10 : 0);
+    const mode = tag ?? { quest: 'QUEST', solo: 'SOLO', training: 'TRAINING', versus: 'VERSUS 2P', dojo: 'SIGN DOJO', gauge: 'GAUGE' }[this.view.mode];
+    const power = this.view.mode === 'versus' ? this.battle.fighters[side].score : Math.max(this.view.score, this.view.mode === 'quest' ? (this.realm?.quest.score ?? 0) : 0, this.scan.locked ? this.scan.target * 10 : 0);
     return {
       photo, vfx, focus: { x: clamp(at.x / this.vfx.w), y: clamp(at.y / this.vfx.h) }, callout: technique, mode, technique,
       power: Math.max(power, 1000), color, at: new Date(),

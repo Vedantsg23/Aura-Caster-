@@ -84,6 +84,11 @@ export function Hero() {
           Start casting
           <motion.span initial={false} animate={{ backgroundColor: f.color }} className="grid h-10 w-10 place-items-center rounded-full text-ink"><Icon name="camera" /></motion.span>
         </motion.a>
+        <motion.a {...modeLink('quest')} whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }} transition={SPRING}
+          className="mt-2.5 flex h-14 w-fit items-center gap-4 rounded-full bg-bone pl-6 pr-2 font-semibold text-ink">
+          Play the 3D quest
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-ink text-bone"><Icon name="arrow" /></span>
+        </motion.a>
       </div>
 
       {/* Hero card and controls */}
