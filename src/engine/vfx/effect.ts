@@ -16,6 +16,10 @@ export interface Anchor {
   wrist: V2;
   index: V2;
   middle: V2;
+  /** Root of the middle finger. From the wrist, this is the way a fist points. */
+  knuckle: V2;
+  /** Middle of each hand in the sign. */
+  palms: V2[];
   /** Body box, estimated from the face when it is visible. */
   body: { x: number; top: number; head: number; hasFace: boolean };
 }
@@ -40,6 +44,8 @@ export interface EffectOptions {
   size: number;
   /** Beam direction: 1 fires right, -1 fires left. */
   dir: 1 | -1;
+  /** The caster's own skin colour, for effects that draw more of their arm. */
+  skin?: string;
 }
 
 /** Frame index at animation speed. Drawing "on twos" gives the hand-drawn flicker. */

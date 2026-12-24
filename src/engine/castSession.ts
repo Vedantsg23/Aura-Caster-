@@ -19,7 +19,7 @@ import { emptyPack, loadPack, mergePacks, parsePack, savePack, serialisePack, ty
 import type { Combo, Face, SchoolFilter, Hand, Power, SignMatch } from './types';
 import { DIAL_MAX, VfxEngine, type EyeView, type Scene } from './vfxEngine';
 import type { Anchor, Effect } from './vfx/effect';
-import { RiverCharge } from './vfx/gale';
+import { KiCharge } from './vfx/anime';
 import type { DemoStage } from '../heroes/DemoStage';
 
 export type Mode = 'solo' | 'training' | 'versus' | 'dojo' | 'gauge';
@@ -113,6 +113,8 @@ function storage() {
   }
 }
 const DUMMY_X = 0.83;
+/** Techniques that draw more of the caster's arm, so they need its colour. */
+const RUBBER: ReadonlySet<string> = new Set(['pistol', 'gatling', 'bazooka', 'redhawk']);
 const isCombo = (p: Power | Combo): p is Combo => 'sequence' in p;
 
 export class CastSession {
@@ -502,7 +504,7 @@ export class CastSession {
   }
 
   /** Order in which new players are shown the signs: easiest first. */
-  private static readonly FIRST_SIGNS = ['cranes', 'needle', 'inkbreak', 'guard', 'spire', 'kites', 'rivets', 'stag', 'lantern', 'furnace', 'river', 'eclipse', 'bell', 'koi', 'hammer'];
+  private static readonly FIRST_SIGNS = ['cranes', 'needle', 'inkbreak', 'pistol', 'guard', 'spire', 'kites', 'rivets', 'stag', 'lantern', 'furnace', 'river', 'eclipse', 'bell', 'koi', 'hammer'];
   private learned = new Set<string>();
   private quietSince = 0;
 
@@ -634,7 +636,7 @@ export class CastSession {
     this.readers[side].startWave(now, this.hands.filter((h) => ids.includes(h.id)));
     const live = { ids } as Live;
     const o = { anchor: this.anchorOf(side, live), palette: power.palette, size: 1, dir: this.dirOf(side, ids), owner: side };
-    const effect = this.vfx.spawn('charge', o, new RiverCharge(o));
+    const effect = this.vfx.spawn('charge', o, new KiCharge(o));
     this.live[side] = Object.assign(live, { effect, powerId: power.id, at: now, power, shot: false, boosted: false });
     this.audio.chargeStart(1.8);
   }
@@ -644,10 +646,12 @@ export class CastSession {
     if (power) this.castAs(side, power, 'river', this.live[side]?.ids ?? [], now);
   }
 
-  private dirOf(side: Side, ids: number[]): 1 | -1 {
+  private dirOf(side: Side, ids: number[], signId = ''): 1 | -1 {
     if (this.view.mode === 'versus') return side === 0 ? 1 : -1;
     if (this.view.dummy) return 1;
     const mine = this.hands.filter((h) => ids.includes(h.id));
+    // A punch goes the way the fist points.
+    if (signId === 'pistol' && mine.length) return mine[0].pts[9].x >= mine[0].pts[0].x ? 1 : -1;
     const x = this.vfx.anchorFor(mine, null).x;
     return x <= this.vfx.w / 2 ? 1 : -1;
   }
@@ -664,7 +668,8 @@ export class CastSession {
 
     const live = { ids } as Live;
     const effect = this.vfx.spawn(power.vfx, {
-      anchor: this.anchorOf(side, live), palette: power.palette, size: boosted ? 1.35 : 1, dir: this.dirOf(side, ids), owner: side,
+      anchor: this.anchorOf(side, live), palette: power.palette, size: boosted ? 1.35 : 1, dir: this.dirOf(side, ids, signId), owner: side,
+      skin: RUBBER.has(power.vfx) && this.view.status === 'live' && !(side === 1 && this.view.cpu) ? this.vfx.skinOf(this.hands.filter((h) => ids.includes(h.id))) : undefined,
     });
     this.live[side] = Object.assign(live, { effect, powerId: signId, at: now, power, shot: versus, boosted });
     this.audio.cast(power.vfx);
@@ -884,7 +889,7 @@ export class CastSession {
         if (this.battle.phase !== 'ko') this.after(120, () => this.offerPanel(e.attack.name, e.attack.color, e.winner, 'CLASH WINNER'));
       }
     } else if (e.type === 'negate') {
-      this.banner({ kind: 'info', text: 'THE NIGHT SWALLOWS IT', sub: e.attack.name.toUpperCase(), color: '#A855F7' }, 1000);
+      this.banner({ kind: 'info', text: 'THE DOMAIN SWALLOWS IT', sub: e.attack.name.toUpperCase(), color: '#A855F7' }, 1000);
     } else if (e.type === 'clash-start') {
       this.audio.clash();
       v.impact('invert', 0.1);

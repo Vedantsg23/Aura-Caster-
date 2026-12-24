@@ -27,9 +27,11 @@ export const LESSONS: Lesson[] = [
   { id: 'thumb', name: 'Thumbs out', line: 'Three signs where the thumb does the work.', goals: [sign('guard'), sign('rivets'), sign('lantern')] },
   { id: 'count', name: 'Count to three', line: 'Raise one finger, then two, then three.', goals: [sign('spire'), sign('needle', 1), sign('kites'), sign('stag')] },
   { id: 'fine', name: 'Careful fingers', line: 'Touch, cross, then tip the crossed hand.', goals: [sign('bell'), sign('eclipse'), sign('koi')] },
+  { id: 'punch', name: 'Stretch your arm', line: 'One fist, two ways up. Sideways, it flies.', goals: [sign('inkbreak', 1), sign('pistol', 3), combo('u-bazooka')] },
   { id: 'both', name: 'Both hands', line: 'Two fists, two cupped hands, one high palm.', goals: [sign('furnace'), sign('river'), sign('hammer')] },
   { id: 'chain2', name: 'Your first chains', line: 'Two signs in a row. Let go, then make the next.', goals: [combo('u-loom'), combo('u-tide'), combo('u-gears')] },
-  { id: 'river', name: 'River chains', line: 'End with cupped hands and push the finish out.', goals: [combo('u-wave'), combo('u-molten'), combo('u-ascend')] },
+  { id: 'river', name: 'Beam chains', line: 'End with cupped hands and push the beam out.', goals: [combo('u-wave'), combo('u-molten'), combo('u-ascend')] },
+  { id: 'rubber', name: 'Rubber chains', line: 'A burning punch, then more punches than anyone can count.', goals: [combo('u-redhawk'), combo('u-gatling')] },
   { id: 'chain3', name: 'Three in a row', line: 'Longer chains, bigger endings.', goals: [combo('u-cyclone'), combo('u-hunt'), combo('u-night'), combo('u-festival')] },
   { id: 'spar', name: 'Spar with Moku', line: 'No list this time. Knock it down your way.', goals: [{ kind: 'damage', reps: 400 }, { kind: 'ultimates', reps: 3 }] },
 ];

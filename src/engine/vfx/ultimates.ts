@@ -1,128 +1,14 @@
 /** What a finished chain of seals unleashes. */
 import { TAU, clamp, easeOut, easeOutBack, lerp, rand, rgba, seeded, smooth } from '../math';
-import { disc, glow, lick, lightning, speedLines, swoosh, windLines, type Ctx, type V2 } from './draw';
+import { glow, lick, lightning, speedLines, swoosh, windLines, type Ctx, type V2 } from './draw';
 import { Effect, INK, onTwos, step, strike, type Stage } from './effect';
-import { StarRiver } from './gale';
-import { crescent, flock, funnel, hammer, kite, koi, lantern, petalRing, plates, rivet, stag, sumi } from './shapes';
+import { flock, funnel, hammer, kite, koi, lantern, petalRing, plates, rivet, stag } from './shapes';
 
-/** Ink paints the frame black, two moons meet, and the dark breaks. */
-export class Nightfall extends Effect {
-  protected life = 3.9;
-  protected out = 0.5;
-  protected maxHold = 0;
-  private static MEET = 1.45;
-  private boom = false;
-  private cracks: V2[][] = [];
-
-  protected enter(s: Stage) {
-    s.impact('mono', 0.07);
-    s.impact('invert', 0.14);
-    s.shake(30);
-    // The breaks are worked out once: radial cracks joined by uneven rings.
-    const rnd = seeded(91);
-    const p = this.o.anchor();
-    const rays = 15;
-    const rings = [0.12, 0.26, 0.44, 0.68, 1];
-    const far = Math.hypot(s.w, s.h) * 0.75;
-    const node = rings.map((r) => Array.from({ length: rays }, (_, i) => {
-      const a = ((i + rnd() * 0.6) / rays) * TAU;
-      const q = far * r * (0.85 + rnd() * 0.3);
-      return { x: p.x + Math.cos(a) * q, y: p.y + Math.sin(a) * q };
-    }));
-    for (let i = 0; i < rays; i++) {
-      this.cracks.push([{ x: p.x, y: p.y }, node[0][i], node[1][i], node[2][i]], [node[2][i], node[3][i], node[4][i]]);
-      for (let k = 0; k < rings.length; k++) if (rnd() < 0.75) this.cracks.push([node[k][i], node[k][(i + 1) % rays]]);
-    }
-  }
-  protected tick(_dt: number, s: Stage) {
-    const p = this.o.anchor();
-    s.dim(0.85 * this.a);
-    s.shake(this.t < Nightfall.MEET ? 5 : 10 * this.a);
-    if (!this.boom && this.t > Nightfall.MEET) {
-      this.boom = true;
-      s.impact('invert', 0.1);
-      s.impact('chroma', 0.35);
-      s.impact('white', 0.12);
-      s.shake(60);
-      s.pulse(p.x, p.y, this.o.palette.main, 9);
-      s.fx.explode(p.x, p.y, 80, s.h * 2.6, ['#ffffff', this.o.palette.main, this.o.palette.accent], 'streak', 20, 1.1);
-      s.fx.explode(p.x, p.y, 60, s.h * 1.5, ['#ffffff', this.o.palette.main], 'star', 16, 1.6);
-      s.fx.explode(p.x, p.y, 50, s.h * 1.4, [this.o.palette.main, INK], 'shard', 34, 1.4);
-    }
-  }
-  back(c: Ctx, s: Stage) {
-    const { main } = this.o.palette;
-    const p = this.o.anchor();
-    c.save();
-    c.globalAlpha = this.a * 0.92;
-    // Night comes in as wide strokes from alternate sides.
-    for (let i = 0; i < 7; i++) {
-      const y = ((i + 0.5) / 7) * s.h;
-      const k = easeOut((this.t - i * 0.06) / 0.3);
-      const [from, to] = i % 2 ? [s.w * 1.15, -s.w * 0.15] : [-s.w * 0.15, s.w * 1.15];
-      sumi(c, { x: from, y }, { x: to, y: y + s.h * 0.03 }, s.h * 0.27, 0, i + 4, k * 1.08, i % 2 ? '#0E0524' : '#070212');
-    }
-    if (this.boom) glow(c, p.x, p.y, s.w * 0.8, main, 0.9);
-    c.restore();
-  }
-  front(c: Ctx, s: Stage) {
-    const p = this.o.anchor();
-    const { main, accent, core } = this.o.palette;
-    c.save();
-    c.globalAlpha = this.a;
-    const join = clamp((this.t - 0.2) / 1.25);
-    const R = s.h * 0.19 * this.o.size;
-    if (!this.boom) {
-      const gap = s.w * 0.42 * (1 - join * join);
-      for (const [side, tint, shade] of [[-1, core, main], [1, accent, '#7A0F4A']] as const) {
-        const x = p.x + side * gap;
-        glow(c, x, p.y, R * 2.4, side < 0 ? main : accent, 0.9);
-        for (let i = 0; i < 5; i++) swoosh(c, x, p.y, R * (1.12 + i * 0.09), this.t * side * 5 + i * 1.3, 1.6, R * 0.09, i % 2 ? tint : shade);
-        disc(c, x, p.y, R * 1.05, INK);
-        crescent(c, x, p.y, R, 0.15 + join * 0.4, side < 0 ? 0 : Math.PI, tint, shade, '#12062B');
-      }
-    } else {
-      const k = this.t - Nightfall.MEET;
-      const reveal = easeOut(k / 0.35);
-      c.lineJoin = 'bevel';
-      for (const [w, color] of [[9, INK], [5, rgba(main, 0.9)], [1.8, core]] as const) {
-        c.strokeStyle = color;
-        c.lineWidth = w;
-        c.beginPath();
-        this.cracks.forEach((path, i) => {
-          if (i / this.cracks.length > reveal) return;
-          path.forEach((q, j) => c[j ? 'lineTo' : 'moveTo'](q.x, q.y));
-        });
-        c.stroke();
-      }
-      for (let i = 0; i < 4; i++) {
-        const u = (k * 0.9 + i / 4) % 1;
-        const r = s.h * lerp(0.2, 1.1, u);
-        petalRing(c, p.x, p.y, r, s.h * 0.035 * (1 - u), rgba(INK, 1 - u), 16, i + u);
-        petalRing(c, p.x, p.y, r, s.h * 0.02 * (1 - u), rgba(i % 2 ? accent : core, 1 - u), 16, i + u);
-      }
-      const big = R * lerp(1, 1.75, easeOutBack(k / 0.4));
-      glow(c, p.x, p.y, big * 2.6, main, 1);
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * TAU + onTwos(this.t) * 0.5;
-        const len = big * (0.9 + 0.35 * Math.sin(onTwos(this.t) * 11 + i * 2));
-        lick(c, p.x + Math.cos(a) * big * 0.9, p.y + Math.sin(a) * big * 0.9, a + 0.25, len * 1.08, big * 0.4, big * 0.22, INK);
-        lick(c, p.x + Math.cos(a) * big * 0.9, p.y + Math.sin(a) * big * 0.9, a + 0.25, len, big * 0.3, big * 0.18, i % 2 ? main : accent);
-      }
-      disc(c, p.x, p.y, big * 1.05, INK);
-      crescent(c, p.x, p.y, big, 0.93, this.t * 1.3, core, accent, '#0B0620');
-      speedLines(c, s.w, s.h, p, { count: 110, inner: s.h * 0.55, color: core, seed: step(this.t, 14), alpha: 0.6 * clamp(1.6 - k) });
-    }
-    c.restore();
-  }
-}
-
-/** A storm with a thousand cranes in it. Kites join when the festival chain calls it. */
-export class CraneCyclone extends Effect {
+/** A storm with kites and paper cranes caught up in it. */
+export class KiteFestival extends Effect {
   protected life = 3.6;
   protected out = 0.4;
   protected maxHold = 6;
-  protected kites = false;
   private beats = 0;
 
   protected enter(s: Stage) {
@@ -178,112 +64,16 @@ export class CraneCyclone extends Effect {
     funnel(c, p.x, p.y + s.h * 0.26, lerp(p.y, -s.h * 0.16, k), s.h * 0.56 * k * this.o.size, onTwos(this.t, 24) * 1.2, this.o.palette);
     c.globalAlpha = this.a;
     this.bird(c, s, true);
-    if (this.kites) {
-      for (let i = 0; i < 6; i++) {
-        const a = this.t * 3.4 + (i / 6) * TAU;
-        const u = i / 5;
-        const r = s.h * (0.3 + u * 0.32) * k;
-        kite(c, p.x + Math.cos(a) * r * 1.25, p.y - s.h * 0.2 + Math.sin(a) * r * 0.62, s.h * 0.085 * this.o.size, a + Math.PI / 2, this.t + i, i % 2 ? { main: '#FF5A3C', accent: '#B3261E', core: '#FFF3DC' } : { main, accent: '#0A5FBF', core });
-      }
+    for (let i = 0; i < 6; i++) {
+      const a = this.t * 3.4 + (i / 6) * TAU;
+      const u = i / 5;
+      const r = s.h * (0.3 + u * 0.32) * k;
+      kite(c, p.x + Math.cos(a) * r * 1.25, p.y - s.h * 0.2 + Math.sin(a) * r * 0.62, s.h * 0.085 * this.o.size, a + Math.PI / 2, this.t + i, i % 2 ? { main: '#FF5A3C', accent: '#B3261E', core: '#FFF3DC' } : { main, accent: '#0A5FBF', core });
     }
     glow(c, p.x, p.y, p.s * 2.6, core, 0.8);
     c.restore();
   }
 }
-export class KiteFestival extends CraneCyclone {
-  protected kites = true;
-}
-
-/** Forge metal and star water braided into one flood. */
-export class MoltenRiver extends StarRiver {
-  protected life = 3.3;
-  protected radius = 1.7;
-  protected maxHold = 0;
-  private fired = false;
-  private static WIND = 0.7;
-
-  protected enter(s: Stage) {
-    s.impact('mono', 0.08);
-    s.shake(20);
-  }
-  protected tick(dt: number, s: Stage) {
-    const p = this.o.anchor();
-    if (this.t < MoltenRiver.WIND) {
-      s.dim(0.7);
-      s.shake(8);
-      for (let i = 0; i < 4; i++) s.fx.add({ x: rand(0, s.w), y: i % 2 ? -10 : s.h + 10, color: i % 2 ? this.o.palette.accent : this.o.palette.main, shape: 'streak', size: 14, vy: i % 2 ? 500 : -500, life: 0.5, to: () => this.o.anchor() });
-      return;
-    }
-    if (!this.fired) {
-      this.fired = true;
-      strike(s, p, this.o.palette.main, 0.14);
-      s.impact('chroma', 0.4);
-      s.impact('white', 0.1);
-      s.shake(60);
-      s.pulse(p.x, p.y, this.o.palette.main, 8);
-    }
-    super.tick(dt, s);
-    s.shake(15 * this.a);
-  }
-  front(c: Ctx, s: Stage) {
-    const p = this.o.anchor();
-    const { main, accent, core } = this.o.palette;
-    c.save();
-    if (this.t < MoltenRiver.WIND) {
-      // Water and metal turn about each other in the hands.
-      const k = easeOut(this.t / MoltenRiver.WIND);
-      const r = p.s * 1.5 * k;
-      glow(c, p.x, p.y, r * 4, main, 0.9);
-      for (const [off, fill, hi] of [[0, main, core], [Math.PI, accent, '#ffffff']] as const) {
-        const a = this.t * 13 + off;
-        for (const [q, col] of [[1.14, INK], [1, fill]] as const) {
-          c.fillStyle = col;
-          c.beginPath();
-          c.arc(p.x, p.y, r * q, a, a + Math.PI);
-          c.arc(p.x - Math.cos(a) * r * 0.5, p.y - Math.sin(a) * r * 0.5, r * 0.5 * q, a + Math.PI, a, true);
-          c.arc(p.x + Math.cos(a) * r * 0.5, p.y + Math.sin(a) * r * 0.5, r * 0.5 * q, a + Math.PI, a, false);
-          c.fill();
-        }
-        swoosh(c, p.x, p.y, r * 1.45, a, 2.2, r * 0.24, fill);
-        swoosh(c, p.x, p.y, r * 1.45, a, 2.2, r * 0.1, hi);
-      }
-      speedLines(c, s.w, s.h, p, { count: 100, inner: s.h * 0.4, color: core, seed: step(this.t, 16), alpha: 0.55 });
-      c.restore();
-      return;
-    }
-    const t = this.t - MoltenRiver.WIND;
-    const len = s.w * 1.25 * easeOut(t / 0.2);
-    const r = p.s * this.radius * this.o.size * (0.4 + 0.6 * this.a) * easeOutBack(t / 0.2);
-    c.globalAlpha = Math.min(1, this.a * 1.6);
-    windLines(c, s.w, s.h, t * 1.4, this.o.dir, core, 0.7, 40);
-    glow(c, p.x + this.o.dir * s.w * 0.35, p.y, s.h * 0.95, main, 0.7);
-    this.water(c, p, r, len, t, [[INK, 1.2, 0], ['#B3261E', 1.08, 0], [main, 0.94, 0]]);
-    // Two currents cross over and under each other.
-    const n = 48;
-    for (let i = 0; i < n; i++) {
-      const u = i / n;
-      const q = this.bed(p, r, len, u, t);
-      const v = this.bed(p, r, len, u + 1.6 / n, t);
-      for (const off of [0, Math.PI]) {
-        const a = u * 15 - t * 13 + off;
-        const y0 = q.y + Math.sin(a) * q.w * 0.62;
-        const y1 = v.y + Math.sin(a + (15 * 1.6) / n) * v.w * 0.62;
-        const over = Math.cos(a) > 0;
-        c.strokeStyle = off ? (over ? '#FFE27A' : '#FFB340') : over ? accent : '#0B3FB0';
-        c.lineCap = 'butt';
-        c.lineWidth = q.w * (over ? 0.58 : 0.42);
-        c.beginPath();
-        c.moveTo(q.x, y0);
-        c.lineTo(v.x, y1);
-        c.stroke();
-      }
-    }
-    this.surface(c, p, r, len, t, accent, core);
-    this.source(c, p, r);
-    c.restore();
-  }
-}
-
 /** A herd of night stags charges across the whole frame. */
 export class WildHunt extends Effect {
   protected life = 3.4;

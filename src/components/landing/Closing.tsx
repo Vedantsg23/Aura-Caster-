@@ -26,7 +26,7 @@ export function Closing() {
         </a>
         <div className="mt-20 grid gap-6 border-t border-white/15 pt-6 text-[15px] leading-snug text-ash sm:grid-cols-3">
           <p>Hand tracking runs on your device. Your video is never uploaded. Chant Boost is off until you turn it on, because some browsers send speech to their maker to recognize it.</p>
-          <p>Oboro, Hayate, Kaji and Moku are original characters, and so are the three schools, their signs and everything they cast.</p>
+          <p>A fan project, not affiliated with or endorsed by the owners of Jujutsu Kaisen, Naruto, Dragon Ball or One Piece. Technique names belong to their creators and publishers. Oboro, Hayate, Kaji and Moku are original characters, and every effect is drawn in code.</p>
           <p className="sm:text-right"><a className="text-bone underline underline-offset-4" href="https://github.com/Vedantsg23/Aura-Caster-">Source on GitHub</a><br />Contains flashing effects. They are toned down when your system asks for reduced motion.</p>
         </div>
       </footer>

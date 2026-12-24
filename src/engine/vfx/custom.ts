@@ -93,7 +93,7 @@ export class Torch extends Effect {
   protected life = 2.6;
   protected out = 0.45;
 
-  private source() {
+  protected source() {
     const p = this.o.anchor();
     return { x: p.x, y: p.y - p.s * 0.7 };
   }
@@ -174,7 +174,7 @@ export class BeamWave extends Effect {
   protected life = 1.9;
   protected out = 0.35;
   protected maxHold = 2.6;
-  private static RADIUS = 1.35;
+  protected radius = 1.35;
 
   protected enter(s: Stage) {
     const p = this.o.anchor();
@@ -198,11 +198,12 @@ export class BeamWave extends Effect {
     const p = this.o.anchor();
     const { main, accent, core } = this.o.palette;
     const len = s.w * 1.3 * easeOut(this.t / 0.22);
-    const r = p.s * BeamWave.RADIUS * this.o.size * (0.4 + 0.6 * this.a) * easeOutBack(this.t / 0.2);
+    const r = p.s * this.radius * this.o.size * (0.4 + 0.6 * this.a) * easeOutBack(this.t / 0.2);
     c.save();
     c.globalAlpha = Math.min(1, this.a * 1.6);
     windLines(c, s.w, s.h, this.t, this.o.dir, core, 0.5);
     beam(c, p.x, p.y, this.o.dir > 0 ? 0 : Math.PI, len, r, this.t, { outer: main, mid: accent, core });
+    this.wrap(c, p, r, len, s);
     glow(c, p.x, p.y, r * 4, main, 0.8);
     // Rings of pressure slide down the beam, squeezed by perspective.
     for (let i = 0; i < 6; i++) {
@@ -221,14 +222,21 @@ export class BeamWave extends Effect {
       lick(c, p.x, p.y, a, l * 1.08, r * 0.62, (rnd() - 0.5) * r, INK);
       lick(c, p.x, p.y, a, l, r * 0.46, (rnd() - 0.5) * r * 0.6, i % 2 ? main : core);
     }
+    this.muzzle(c, p, r);
+    c.restore();
+  }
+  /** The light at the hands, where the beam leaves them. */
+  protected muzzle(c: Ctx, p: Anchor, r: number) {
+    const { main, accent, core } = this.o.palette;
     disc(c, p.x, p.y, r * 1.42, INK);
     disc(c, p.x, p.y, r * 1.34, main);
     disc(c, p.x, p.y, r * 1.12, accent);
     c.fillStyle = core;
     burst(c, p.x, p.y, r * 1.5, 12, step(this.t, 14) + 1, 0.62);
     c.fill();
-    c.restore();
   }
+  /** Anything that coils around the beam. */
+  protected wrap(_c: Ctx, _p: Anchor, _r: number, _len: number, _s: Stage) {}
 }
 
 /** Seals and shockwaves. */

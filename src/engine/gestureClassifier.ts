@@ -64,6 +64,8 @@ export interface Shape {
   middleReach: number;
   /** Angle of the two raised fingers from vertical, in degrees. */
   tilt: number;
+  /** How far the knuckles sit to one side of the wrist, in palm sizes. Near 0 for a fist aimed at the lens. */
+  reachOut: number;
 }
 
 function extension(p: Pt[], f: readonly number[]): number {
@@ -104,6 +106,7 @@ export function measure(h: Hand): Shape {
     indexPinch: dist3(p[4], p[8]) / s,
     middleReach: dist3(p[12], c) / s,
     tilt: (Math.atan2(Math.abs(vx), -vy) * 180) / Math.PI,
+    reachOut: Math.abs(p[9].x - p[0].x) / s,
   };
 }
 
@@ -192,7 +195,7 @@ export function scorePoses(m: Shape): Record<HandPose, number> {
 }
 
 const POSE_SIGNS: Record<HandPose, string[]> = {
-  palm: ['cranes', 'hammer'], cradle: ['cranes'], peace: ['needle'], crossed: ['eclipse', 'koi'], fist: ['inkbreak'], snap: ['bell'],
+  palm: ['cranes', 'hammer'], cradle: ['cranes'], peace: ['needle'], crossed: ['eclipse', 'koi'], fist: ['inkbreak', 'pistol'], snap: ['bell'],
   horns: ['stag'], shaka: ['lantern'], point: ['spire'], three: ['kites'], gun: ['rivets'], thumb: ['guard'],
 };
 
@@ -220,6 +223,8 @@ function coachToward(hands: Hand[], target: string): { powerId: string; tip: str
   if (weakest < MIN_CONF) return say(tip);
   if (target === 'koi' && best.shape.tilt <= KOI_TILT) return say('Now tip your whole hand sideways');
   if (target === 'eclipse' && best.shape.tilt > KOI_TILT) return say('Point your fingers straight up');
+  if (target === 'pistol' && !punching(best.shape)) return say('Tip your fist over so it points sideways');
+  if (target === 'inkbreak' && punching(best.shape)) return say('Stand your fist up, knuckles to the ceiling');
   if (target === 'hammer') return say('Lift your palm above your head');
   if (target === 'cranes') return say('Lower your palm below your forehead');
   return null;
@@ -356,8 +361,11 @@ const EXPECT_CONF = 0.38;
 /** Distance between two palms, in palm sizes: certainly cupped below the first, certainly not above the second. */
 const CUP_NEAR = 2.3;
 const CUP_FAR = 3.3;
-/** Crossed fingers tipped past this angle read as Ember Koi instead of Moonless Court. */
+/** Crossed fingers tipped past this angle read as Katon instead of Infinite Void. */
 const KOI_TILT = 42;
+/** A fist tipped past this angle is a punch, up to the point where the arm just hangs down. */
+const PUNCH_LEAN = 56;
+const punching = (m: Shape, slack = 0) => m.lean > PUNCH_LEAN - slack && m.lean < 128 + slack && m.reachOut > 0.52 - slack / 100;
 
 export interface ResolveContext {
   /** Power ids that may be cast right now, from the school filter. */
@@ -438,7 +446,9 @@ export function resolveSign(all: Hand[], ctx: ResolveContext): SignMatch | null 
     offer(tipped ? (can('koi') ? 'koi' : 'eclipse') : can('eclipse') ? 'eclipse' : 'koi', score.crossed, h);
     offer('needle', score.peace, h);
     offer('bell', score.snap, h);
-    offer('inkbreak', score.fist, h);
+    // The same fist casts two techniques: upright, or thrown sideways like a punch.
+    const punch = punching(shape, ctx.current === 'pistol' ? 7 : ctx.current === 'inkbreak' ? -5 : 0);
+    offer(punch ? (can('pistol') ? 'pistol' : 'inkbreak') : can('inkbreak') ? 'inkbreak' : 'pistol', score.fist, h);
     offer('stag', score.horns, h);
     offer('lantern', score.shaka, h);
     offer('spire', score.point, h);

@@ -3,6 +3,7 @@ import { POWERS } from '../src/data/presets';
 import { DEMO_MOVES, moveDemoHand, newDemoHand, toHand, type PoseName } from '../src/engine/demoHands';
 import { coachSign, features, KnnClassifier, measure, resolveSign, scorePoses } from '../src/engine/gestureClassifier';
 import type { Hand } from '../src/engine/types';
+import { aimOf } from '../src/engine/vfx/rubber';
 
 const hand = (pose: PoseName, x = 0.9, y = 0.6, rot = 0, mirror = false, id = 0, size = 0.12): Hand => {
   const h = newDemoHand(id, x, y, mirror);
@@ -72,5 +73,41 @@ describe('guidance', () => {
     const h = hand('palm');
     for (const [f, x] of [[5, -0.14], [9, 0], [13, 0.12], [17, 0.24]] as const) for (let k = 1; k < 4; k++) h.pts[f + k].x = 0.9 + x * 0.12;
     expect(resolveSign([h], ctx())?.powerId).toBe('cranes');
+  });
+});
+
+describe('fists', () => {
+  const read = (h: Hand, current: string | null = null) => resolveSign([h], { ...ctx(), current })?.powerId;
+  it('casts upright and sideways fists apart, whichever way the punch goes', () => {
+    for (const rot of [-0.5, 0, 0.5]) expect(read(hand('fist', 0.9, 0.6, rot)), `${rot}`).toBe('inkbreak');
+    for (const rot of [-1.9, -1.45, 1.3, 1.9]) for (const mirror of [false, true]) expect(read(hand('fist', 0.9, 0.6, rot, mirror)), `${rot}`).toBe('pistol');
+  });
+  it('does not flicker at the angle between them', () => {
+    const h = hand('fist', 0.9, 0.6, 0.98);
+    expect(read(h, 'pistol')).toBe('pistol');
+    expect(read(h, 'inkbreak')).toBe('inkbreak');
+  });
+  it('is not a punch when it comes at the lens or hangs down', () => {
+    const h = hand('fist', 0.9, 0.6, 1.45);
+    // Foreshortened: the arm runs into the picture instead of across it.
+    for (const p of h.pts) [p.x, p.z] = [0.9 + (p.x - 0.9) * 0.3, p.z + (p.x - 0.9) * 0.95];
+    expect(read(h)).not.toBe('pistol');
+    expect(read(hand('fist', 0.9, 0.6, 2.8))).not.toBe('pistol');
+  });
+  it('tells a learner which way to turn the fist', () => {
+    expect(coachSign([hand('fist')], allowed, 'pistol')).toMatchObject({ tip: expect.stringContaining('sideways') });
+    expect(coachSign([hand('fist', 0.9, 0.6, 1.45)], allowed, 'pistol')).toBeNull();
+    expect(coachSign([hand('fist', 0.9, 0.6, 1.45)], allowed, 'inkbreak')).toMatchObject({ tip: expect.stringContaining('ceiling') });
+  });
+});
+
+describe('the stretched arm', () => {
+  it('goes the way the fist points, but never away from its target', () => {
+    const at = (x: number, y: number) => ({ wrist: { x: 0, y: 0 }, knuckle: { x, y } });
+    expect(aimOf(at(10, -3), 1)).toBeCloseTo(Math.atan2(-3, 10));
+    expect(Math.cos(aimOf(at(-10, -3), -1))).toBeLessThan(0);
+    expect(Math.sin(aimOf(at(-10, -3), -1))).toBeLessThan(0);
+    expect(aimOf(at(-10, 0), 1)).toBe(0);
+    expect(aimOf(at(0, -10), 1)).toBe(0);
   });
 });

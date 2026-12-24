@@ -9,15 +9,15 @@ export interface SignGuide {
 export const SIGN_GUIDE: Record<string, SignGuide> = {
   eclipse: {
     steps: ['Raise your index and middle fingers.', 'Cross the middle finger over the front of the index finger.', 'Fold the ring and little fingers. Keep the hand upright.'],
-    mistakes: ['Fingers only touching side by side. The tips must swap places.', 'Hand tipped over. Sideways turns this into Ember Koi.'],
+    mistakes: ['Fingers only touching side by side. The tips must swap places.', 'Hand tipped over. Sideways turns this into Katon.'],
   },
   bell: {
     steps: ['Reach out with your thumb and middle finger.', 'Press their tips together, as if you were about to snap.', 'Let the other fingers rest where they like.'],
     mistakes: ['A gap between thumb and middle finger. They need to touch.', 'Middle finger curled into the palm. Reach out, or it reads as a fist.'],
   },
   inkbreak: {
-    steps: ['Close all four fingers into your palm.', 'Fold your thumb across the front.', 'Keep the other hand out of view.'],
-    mistakes: ['Thumb sticking up. That is Iron Guard.', 'Both fists showing. That is Furnace Heart.'],
+    steps: ['Close all four fingers into your palm, thumb across the front.', 'Point your knuckles at the ceiling.', 'Keep the other hand out of view.'],
+    mistakes: ['Thumb sticking up. That is Iron Guard.', 'Fist tipped sideways. That is Gum-Gum Pistol.', 'Both fists showing. That is Super Saiyan Aura.'],
   },
   stag: {
     steps: ['Raise your index and little fingers as high as they go.', 'Fold the two middle fingers down.', 'Hold them with your thumb.'],
@@ -29,14 +29,14 @@ export const SIGN_GUIDE: Record<string, SignGuide> = {
   },
   cranes: {
     steps: ['Face your open palm to the camera.', 'Spread your fingers a little.', 'Keep the hand below the top of your head.'],
-    mistakes: ['Hand too high. Above your head it becomes Star Hammer.', 'Fingers curled in like claws. It still works, but takes longer to lock.'],
+    mistakes: ['Hand too high. Above your head it becomes the Spirit Bomb.', 'Fingers curled in like claws. It still works, but takes longer to lock.'],
   },
   needle: {
     steps: ['Raise your index and middle fingers.', 'Hold them apart like a peace sign, or pressed together.', 'Fold the other fingers under your thumb.'],
-    mistakes: ['Fingers crossing each other. That is Moonless Court.', 'Ring finger creeping up. Three fingers is Triple Kite.'],
+    mistakes: ['Fingers crossing each other. That is Infinite Void.', 'Ring finger creeping up. Three fingers is Triple Kite.'],
   },
   river: {
-    steps: ['Bring both hands together at chest height, wrists close.', 'Curve them as if you were holding a ball, and wait for the charge.', 'Push your hands apart to let the river go.'],
+    steps: ['Bring both hands together at chest height, wrists close.', 'Curve them as if you were holding a ball, and wait for the charge.', 'Push your hands apart to fire the beam.'],
     mistakes: ['One hand hidden behind the other. Turn a little so both can be seen.', 'Hands too far apart while charging. Bring the wrists closer.', 'Moving away too early. Wait until the sign locks.'],
   },
   spire: {
@@ -49,10 +49,10 @@ export const SIGN_GUIDE: Record<string, SignGuide> = {
   },
   koi: {
     steps: ['Cross your middle finger over your index finger.', 'Fold the other fingers.', 'Tip the whole hand sideways, so the fingers point left or right.'],
-    mistakes: ['Hand still upright. That is Moonless Court.', 'Fingers uncrossing as the hand turns. Cross first, then turn.'],
+    mistakes: ['Hand still upright. That is Infinite Void.', 'Fingers uncrossing as the hand turns. Cross first, then turn.'],
   },
   hammer: {
-    steps: ['Open your palm to the camera.', 'Lift it higher than the top of your head.', 'Keep it there until the hammer is hot.'],
+    steps: ['Open your palm to the camera.', 'Lift it higher than the top of your head.', 'Keep it there while the bomb gathers.'],
     mistakes: ['Hand leaving the top of the picture. Lean back a little.', 'Letting go early. This one needs a longer hold.'],
   },
   furnace: {
@@ -66,6 +66,10 @@ export const SIGN_GUIDE: Record<string, SignGuide> = {
   guard: {
     steps: ['Make a fist.', 'Raise your thumb straight up.', 'Turn the folded fingers to the camera.'],
     mistakes: ['Thumb lying on the fist. Lift it clear.', 'Hand tilted right over. Keep the thumb pointing up.'],
+  },
+  pistol: {
+    steps: ['Make a fist with your thumb folded over your fingers.', 'Turn it so your knuckles point left or right.', 'Hold it there. Your arm shoots out the way the fist points.'],
+    mistakes: ['Fist standing upright. That is Black Flash.', 'Punching straight at the camera. Punch across the picture instead.', 'Thumb sticking up. That is Iron Guard.'],
   },
 };
 
@@ -96,6 +100,9 @@ const COMBO_TIPS: Record<string, string> = {
   'u-eruption': 'Uncross as you lift, so the palm is open by the time it is over your head.',
   'u-fireworks': 'L, crossed and tipped, L. A small turn of the wrist does most of it.',
   'u-colossus': 'High palm, thumbs up, two fists. Give the first sign its full hold.',
+  'u-gatling': 'Keep the fist closed the whole time. Sideways, upright, sideways.',
+  'u-bazooka': 'Punch sideways, then bring the second fist up beside the first.',
+  'u-redhawk': 'Keep the hand on its side and close it into a fist.',
   'u-daynight': 'Keep the fingers crossed and turn your wrist. That is the whole combo.',
   'u-antlers': 'Drop the little finger from the horns, then lift an open hand high.',
   'u-dragon': 'Thumb and little finger, then the three between them, then cross and tip.',
