@@ -211,7 +211,7 @@ export class Glide {
 }
 
 /**
- * Walking without a keyboard: lean toward the camera to go forward, back to go back, to a side to step there.
+ * Walking without a keyboard: lean toward the camera to go forward, back to go back, to a side to turn there.
  * Everything is measured against how the player sat when the stage began.
  */
 export class Lean {
@@ -237,7 +237,7 @@ export class Lean {
     const near = s.w / this.rest.w - 1;
     const off = (s.x - this.rest.x) / this.rest.w;
     this.forward = near > 0 ? smooth(0.13, 0.34, near) : -smooth(0.11, 0.26, -near);
-    this.side = Math.sign(off) * smooth(0.45, 1, Math.abs(off));
+    this.side = Math.sign(off) * smooth(0.32, 0.85, Math.abs(off));
     // People sink into their chairs. Small changes become the new rest, slowly.
     if (!this.forward && !this.side) {
       const slow = 1 - Math.exp(-dt * 0.12);

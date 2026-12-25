@@ -67,7 +67,7 @@ export function FloatingDock({ session, view, shifted, dojoOpen, guideOpen, musi
               );
             })}
           </div>}
-          {slim && <Tool icon="walk" label="Lean to walk" on={view.leanWalk} onClick={() => session.setLeanWalk(!view.leanWalk)} title="Lean toward the camera to walk forward, back to step back" />}
+          {slim && <Tool icon="walk" label="Lean to walk" on={view.leanWalk} onClick={() => session.setLeanWalk(!view.leanWalk)} title="Lean toward the camera to walk forward, back to step back, sideways to turn" />}
           {slim && <Tool icon="centre" label="Recentre" on={false} onClick={() => session.recentre()} title="Measure the aim again from how you sit now (C)" />}
           <Tool icon="mic" label="Chant" on={view.chant} onClick={() => session.toggleChant()} title="Chant Boost: say the technique's name for ×1.5" />
           <Tool icon="music" label="Music" on={musicOpen || view.track !== 'off'} onClick={onMusic} title="Music" />

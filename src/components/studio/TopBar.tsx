@@ -12,7 +12,7 @@ export function TopBar({ session, view, onMode }: { session: CastSession; view: 
     <header className="mb-2 flex h-12 shrink-0 items-center gap-2 sm:mb-3 sm:gap-4">
       <Link to="/" className="readout shrink-0 whitespace-nowrap rounded-full px-2 text-[13px] font-semibold text-bone">
         <span className="sm:hidden" aria-label="Aura Caster home"><Icon name="back" /></span>
-        <span className="hidden sm:inline">AURA CASTER</span> <span className="hidden text-ash lg:inline">// v2.4</span>
+        <span className="hidden sm:inline">AURA CASTER</span> <span className="hidden text-ash lg:inline">// v2.4.1</span>
       </Link>
       <span className="readout hidden items-center gap-2 text-ash md:flex">
         <span className={`h-2 w-2 rounded-full ${dot}`} />

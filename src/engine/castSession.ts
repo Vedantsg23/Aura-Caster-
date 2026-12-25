@@ -1104,14 +1104,17 @@ export class CastSession {
     // Remember where the sign pointed while it was still whole.
     const ch = this.readers[0].charge;
     if (this.spell && sight && ch.sign === this.spell.sign && ch.clear) this.pointed = { at: sight, when: now };
-    // A held technique needs a steady view, so only an empty hand turns it.
-    const turn = sight && !this.pinching && !this.spell && (live || this.pointerIn) ? edgeTurn(sight) : { turn: 0, tilt: 0 };
+    // Nearly every way to point is also a sign, so a hand that holds one turns the view too. It has to stay at the edge for a moment first.
+    let turn = sight && !this.pinching && (live || this.pointerIn) ? edgeTurn(sight, !!this.spell) : { turn: 0, tilt: 0 };
+    this.atEdge = turn.turn || turn.tilt ? this.atEdge + dt : 0;
+    if (this.spell && this.atEdge < 0.3) turn = { turn: 0, tilt: 0 };
     const k = this.keys;
     const lean = live && this.view.leanWalk ? this.lean : REST;
     const steps: Steps = {
-      forward: clamp(k.forward + this.stick.y + lean.forward, -1, 1), side: clamp(k.side + lean.side, -1, 1),
-      turn: clamp(k.turn + turn.turn + this.stick.x * 0.8, -1, 1), tilt: turn.tilt, run: k.run,
+      forward: clamp(k.forward + this.stick.y + lean.forward, -1, 1), side: k.side,
+      turn: clamp(k.turn + turn.turn + lean.side + this.stick.x * 0.8, -1, 1), tilt: turn.tilt, run: k.run,
     };
+    this.turning = this.stageOn ? steps.turn : 0;
     r.update(dt, {
       hand: at && { x: at.x, y: at.y + drop }, sight, steps,
       gloves: this.stageOn ? this.worn.map((g) => ({ id: g.id, joints: g.joints, charge: ids.includes(g.id) ? (ch.fired ? 1 : ch.progress) : 0 })) : [],
@@ -1132,6 +1135,9 @@ export class CastSession {
   private keys = { ...REST };
   private stick = { x: 0, y: 0 };
   private pointerIn = false;
+  /** Seconds the aim has been at the edge of the screen. */
+  private atEdge = 0;
+  private turning = 0;
 
   /** Keyboard walking. */
   setKeys(steps: Steps) {
@@ -1140,6 +1146,14 @@ export class CastSession {
   /** The walking stick on touch screens, -1 to 1 both ways. Up is forward, sideways turns. */
   setStick(x: number, y: number) {
     this.stick = { x, y };
+  }
+  /** Drags the view, by shares of the screen. One full width is a little under half a turn. */
+  look(dx: number, dy: number) {
+    if (this.stageOn && !this.stroke) this.realm?.me.look(-dx * 2.8, dy * 1.6);
+  }
+  /** With a camera the hands do the cutting, so the mouse is free to look around. */
+  get mouseLooks() {
+    return this.view.mode === 'quest' && this.stageOn && this.view.status === 'live';
   }
   jump() {
     this.realm?.jump();
@@ -1394,6 +1408,7 @@ export class CastSession {
       puppetHands: this.view.mode !== 'quest' && this.view.status === 'demo',
       sight: this.view.mode === 'quest' && this.stageOn && !this.pinching && this.hands.length ? this.sightNow() : null,
       guides: this.view.mode === 'quest' ? (this.realm?.guides() ?? []) : [],
+      turning: this.view.mode === 'quest' ? this.turning : 0,
       figure: this.view.status === 'demo' && this.view.mode !== 'quest' && this.stage ? this.stage.figure : null,
     };
   }

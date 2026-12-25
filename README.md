@@ -45,7 +45,7 @@ No camera? Every mode has a **demo mode**. Its drawn hands go through the same s
 
 - **Your hands, in 3D.** A pair of gloves copies your real hands finger by finger. They glow as a sign charges and kick back when it fires.
 - **Aim.** The ring above your fingers goes where your hand goes, and the shot lands on the ring. Where you sit is measured from your face, so you can reach the whole screen without stretching. If you move your chair, press <kbd>C</kbd>.
-- **Walk.** Lean toward the camera to walk and back to step away. Point at the edge of the screen to turn. Or use the keys below. On a touch screen there is a stick.
+- **Walk.** Lean toward the camera to walk and back to step away. Move your hand to the left or right edge of the screen, lean to that side or drag the mouse, and the view turns all the way around. Or use the keys below. On a touch screen there is a stick.
 - **Slice.** Pinch your thumb and index finger, drag a line, let go. Time slows while you aim, and whatever is on the line comes apart exactly where you drew it.
 - **Cast.** All sixteen signs and every combo work here in 3D. A technique grows in your hand for as long as you hold the sign, and flies to the ring above your hand when you change it.
 - **Five stages.** Topple Yard, Lantern Valley, Inkling Raid, Dondaru the Stacked Giant, and a Playground where nothing fights back. Hit Dondaru while he winds up to stagger him, slice his boulders in the air, step aside, or send them back with Iron Guard. In Lantern Valley you walk a wide valley looking for seven lanterns, and some sit on roofs you have to bring down.

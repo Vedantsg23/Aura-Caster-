@@ -31,6 +31,8 @@ export default function Studio() {
   const demo = useRef<HTMLCanvasElement>(null);
   const vfx = useRef<HTMLCanvasElement>(null);
   const world = useRef<HTMLCanvasElement>(null);
+  /** Where the pointer was while it drags the view around. */
+  const drag = useRef<{ x: number; y: number } | null>(null);
   const start = isMode(mode) ? mode : 'solo';
 
   useEffect(() => {
@@ -53,13 +55,30 @@ export default function Studio() {
           onPointerDown={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             e.currentTarget.setPointerCapture(e.pointerId);
+            if (session?.mouseLooks || e.button === 2) {
+              drag.current = { x: e.clientX, y: e.clientY };
+              return;
+            }
             session?.strokeStart((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
           }}
-          onPointerUp={() => session?.strokeEnd()}
-          onPointerCancel={() => session?.strokeEnd()}
+          onPointerUp={() => {
+            drag.current = null;
+            session?.strokeEnd();
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+            session?.strokeEnd();
+          }}
+          onContextMenu={(e) => session?.getView().mode === 'quest' && e.preventDefault()}
           onPointerLeave={() => session?.setPointerIn(false)}
           onPointerMove={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
+            if (drag.current) {
+              session?.setPointerIn(false);
+              session?.look((e.clientX - drag.current.x) / r.width, (e.clientY - drag.current.y) / r.height);
+              drag.current = { x: e.clientX, y: e.clientY };
+              return;
+            }
             session?.setPointerIn(e.pointerType === 'mouse');
             session?.setPointer((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
           }}
