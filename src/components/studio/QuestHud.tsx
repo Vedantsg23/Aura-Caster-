@@ -40,8 +40,8 @@ function Picker({ session, q, demo }: { session: CastSession; q: QuestView; demo
       <h1 className="display mt-auto text-[clamp(1.9rem,7vw,5.5rem)] text-bone sm:pb-2">Pick a stage</h1>
       <p className="max-w-2xl text-[17px] leading-snug text-bone/90">
         {demo
-          ? 'Press, drag and let go to slice. Click to cast at the pointer, and use keys 1 to 9 or the dock to change technique. Walk with W A S D, or the stick on a touch screen.'
-          : 'Hold a sign and the technique grows in your hand. Change the sign and it flies to the ring above your fingers. Pinch thumb and index, drag a line and let go to slice. Lean toward the camera to walk, and point at the edge of the screen to turn.'}
+          ? 'Press, drag and let go to slice. Click to cast at the pointer, and use keys 1 to 9 or the dock to change technique. Walk with W A S D and turn with Q and E, or use the stick on a touch screen.'
+          : 'Hold a sign and the technique grows in your hand. Change the sign and it flies to the ring above your fingers. Pinch thumb and index, drag a line and let go to slice. Lean toward the camera to walk, and move your hand to the left or right edge to turn all the way around.'}
       </p>
       <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
         {STAGES.map((s, i) => (
@@ -145,7 +145,7 @@ function Playing({ session, q, view }: { session: CastSession; q: QuestView; vie
         {(q.seconds < 9 || free) && q.phase === 'playing' && (
           <motion.p initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mt-1 max-w-[17rem] rounded-2xl bg-ink/75 px-4 py-2 text-left text-[15px] leading-snug text-bone max-sm:hidden">
             {demo && q.stage === 'towers' ? 'Press on one side of a tower, drag across it, let go' : s.tip}
-            <span className="mt-1 block text-bone/75 pointer-coarse:hidden">{demo ? 'W A S D to walk, Q and E to turn, Space to jump' : 'Lean in or press W to walk, point at the edge to turn'}</span>
+            <span className="mt-1 block text-bone/75 pointer-coarse:hidden">{demo ? 'W A S D to walk, Q and E or right mouse drag to look around' : 'Lean in to walk. Hand to the screen edge, lean sideways or drag the mouse to look around'}</span>
           </motion.p>
         )}
       </div>

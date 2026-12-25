@@ -594,7 +594,9 @@ export class Realm {
     if (pose.sight) this.sight = { x: clamp(pose.sight.x, 0.02, 0.98), y: clamp(pose.sight.y, 0.02, 0.98) };
     if (this.settled && (this.settled.left -= dtReal) <= 0) this.settled = null;
     // The world must hold still under a line while it is drawn.
-    this.walk(dtReal, this.quest.phase === 'playing' && !this.drawing ? pose.steps : REST);
+    // Turning and walking keep their speed on a slow computer, in several small steps.
+    const steps = this.quest.phase === 'playing' && !this.drawing ? pose.steps : REST;
+    for (let left = Math.min(real, 0.25); left > 0; left -= 0.05) this.walk(Math.min(left, 0.05), steps);
     let goal = 1;
     if (this.drawing) goal = 0.14;
     if (this.slow.left > 0) {

@@ -144,6 +144,18 @@ describe('walking', () => {
     expect(edgeTurn({ x: 0.98, y: 0.5 }).turn).toBeGreaterThan(0.6);
     expect(edgeTurn({ x: 0.01, y: 0.5 }).turn).toBeLessThan(-0.6);
     expect(edgeTurn({ x: 0.5, y: 0.01 }).tilt).toBeGreaterThan(0.5);
+    // A held technique leaves more room to aim before the view turns.
+    expect(edgeTurn({ x: 0.87, y: 0.5 }).turn).toBeGreaterThan(0.1);
+    expect(edgeTurn({ x: 0.87, y: 0.5 }, true).turn).toBe(0);
+    expect(edgeTurn({ x: 0.97, y: 0.5 }, true).turn).toBeGreaterThan(0.5);
+  });
+  it('looks all the way around, and never over its own shoulder upside down', () => {
+    const w = new Walker();
+    walk(w, 4, { turn: 1 });
+    expect(w.yaw).toBeGreaterThan(Math.PI * 2);
+    w.look(-9, 9);
+    expect(w.yaw).toBeLessThan(0);
+    expect(w.pitch).toBeLessThan(Math.PI / 2);
   });
 
   it('reads a lean, but not a head that merely moves', () => {

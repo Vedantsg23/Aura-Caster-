@@ -15,7 +15,9 @@ export const EYE = 3.5;
 /** The flat floor of the valley. Hills begin where it ends. */
 export const VALLEY = { x: 0, z: -14, r: 50 };
 const PACE = 7.5;
-const TURN = 1.7;
+const TURN = 1.9;
+/** How far down and up the head goes. */
+const [LOW, HIGH] = [-0.75, 1.1];
 
 export class Walker {
   x = 0;
@@ -45,10 +47,16 @@ export class Walker {
     if (this.y === 0) this.vy = 9.5;
   }
 
+  /** Turns the head at once, by angles, as when the view is dragged. */
+  look(yaw: number, pitch: number) {
+    this.yaw += yaw;
+    this.pitch = clamp(this.pitch + pitch, LOW, HIGH);
+  }
+
   /** `free` says how far one can go from a place in a direction before something solid is in the way. */
   update(dt: number, s: Steps, free: (x: number, z: number, dx: number, dz: number, far: number) => number) {
     this.yaw += s.turn * TURN * dt;
-    this.pitch = clamp(this.pitch + s.tilt * 0.9 * dt, -0.35, 0.6);
+    this.pitch = clamp(this.pitch + s.tilt * 0.9 * dt, LOW, HIGH);
     const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
     const l = Math.max(1, Math.hypot(s.forward, s.side));
     const pace = (PACE * (s.run ? 1.75 : 1)) / l;
@@ -84,11 +92,14 @@ export class Walker {
   }
 }
 
-/** Aiming at the border of the screen turns that way, harder the nearer the aim is to the edge. */
-export function edgeTurn(at: { x: number; y: number }): Pick<Steps, 'turn' | 'tilt'> {
+/**
+ * Aiming at the border of the screen turns that way, harder the nearer the aim is to the edge. While a technique is
+ * held the border is thinner, so that things near it can still be aimed at.
+ */
+export function edgeTurn(at: { x: number; y: number }, holding = false): Pick<Steps, 'turn' | 'tilt'> {
   const push = (v: number, rim: number) => {
     const off = Math.abs(v - 0.5) - (0.5 - rim);
-    return off > 0 ? Math.sign(v - 0.5) * Math.min(1, off / rim) ** 1.5 : 0;
+    return off > 0 ? Math.sign(v - 0.5) * Math.min(1, off / (rim * 0.75)) ** 1.4 : 0;
   };
-  return { turn: push(at.x, 0.11), tilt: -push(at.y, 0.08) };
+  return { turn: push(at.x, holding ? 0.1 : 0.18), tilt: -push(at.y, holding ? 0.06 : 0.1) };
 }

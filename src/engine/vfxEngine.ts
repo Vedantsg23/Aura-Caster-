@@ -75,6 +75,8 @@ export interface Scene {
   /** Where the quest's next technique will land, 0 to 1. */
   sight?: { x: number; y: number; color: string; locked: boolean } | null;
   /** Arrows and tags that lead to things out of sight. */
+  /** How hard the view is turning, -1 to 1. Shown as arrows at that edge. */
+  turning?: number;
   guides?: { x: number; y: number; side: -1 | 0 | 1; color: string; far: number }[];
 }
 
@@ -303,6 +305,7 @@ export class VfxEngine implements Stage {
     if (!this.clean && this.dimNow > 0.01) this.drawDim(ctx);
     this.drawBackLayer(ctx, scene);
     if (scene.guides && !this.clean) this.drawGuides(ctx, scene.guides);
+    if (scene.turning && !this.clean) this.drawTurning(ctx, scene.turning);
     if (scene.sight && !this.clean) this.drawSight(ctx, scene.sight);
     if (scene.puppetHands) this.drawPuppets(ctx, scene.hands);
     for (const x of this.effects) x.e.front(ctx, this);
@@ -445,6 +448,29 @@ export class VfxEngine implements Stage {
   }
 
   /** Arrows at both rims, stacked when there are several, and a tag above the lantern. */
+  /** Chevrons at the edge the view is turning to. */
+  private drawTurning(ctx: Ctx, turning: number) {
+    const side = Math.sign(turning);
+    const u = this.h * 0.035;
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (let i = 0; i < 3; i++) {
+      const x = (side > 0 ? this.w : 0) - side * u * (1.3 + i * 0.95);
+      ctx.beginPath();
+      ctx.moveTo(x - side * u * 0.45, this.h * 0.62 - u);
+      ctx.lineTo(x + side * u * 0.45, this.h * 0.62);
+      ctx.lineTo(x - side * u * 0.45, this.h * 0.62 + u);
+      ctx.globalAlpha = clamp(Math.abs(turning) * 3 - i * 0.7, 0, 1);
+      ctx.strokeStyle = '#0A0A0C';
+      ctx.lineWidth = u * 0.62;
+      ctx.stroke();
+      ctx.strokeStyle = '#FFD60A';
+      ctx.lineWidth = u * 0.3;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawGuides(ctx: Ctx, guides: NonNullable<Scene['guides']>) {
     const u = this.h * 0.02;
     const stacked = { [-1]: 0, 0: 0, 1: 0 };

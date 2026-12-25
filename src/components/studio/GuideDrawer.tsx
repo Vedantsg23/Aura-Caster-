@@ -65,7 +65,8 @@ export function GuideDrawer({ page, quest, onPage, onPractise, onClose }: Props)
             <h3 className="display mt-4 text-2xl">Walk</h3>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] leading-snug">
               <li>Lean toward the camera to walk, lean back to step back. Or use W A S D, with Shift to run.</li>
-              <li>Point at the edge of the screen to turn. Q and E turn too.</li>
+              <li>Look all the way around: move your hand to the left or right edge of the screen and keep it there, or lean to that side.</li>
+              <li>You can also drag the view with the mouse, or hold Q or E. In demo mode, drag with the right button.</li>
               <li>Space jumps. A jump clears Dondaru's shockwave, and a step aside dodges what is thrown.</li>
               <li>If the aim feels off after you move your chair, press C.</li>
             </ul>
