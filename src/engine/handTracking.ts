@@ -107,7 +107,7 @@ export class Tracker {
         const [o] = old.splice(best, 1);
         // Smooth small jitter but follow fast moves right away.
         const k = Math.min(1, 0.45 + bestD * 14);
-        next.push({ ...f, id: o.id, hidden: false, pts: f.pts.map((p, i) => mix(o.pts[i], p, k)) });
+        next.push({ ...f, id: o.id, hidden: false, pts: f.pts.map((p, i) => mix(o.pts[i], p, k)), raw: f.pts });
       } else next.push({ ...f, id: this.nextId++ });
     }
     // A lost hand stays for a moment, which rides out single bad frames. Cupped hands cover each other for
@@ -129,7 +129,7 @@ export class Tracker {
         const patience = gap < span(beside) * 3 ? 2600 : 600;
         if (gone < patience && Math.hypot(total.x, total.y) < span(beside) * 1.8) {
           this.drift.set(o.id, total);
-          next.push({ ...o, hidden: true, pts: o.pts.map((p) => ({ x: p.x + carried.x, y: p.y + carried.y, z: p.z })) });
+          next.push({ ...o, hidden: true, raw: undefined, pts: o.pts.map((p) => ({ x: p.x + carried.x, y: p.y + carried.y, z: p.z })) });
         }
       } else if (gone < (found.length ? 150 : 260)) next.push({ ...o, hidden: false });
     }

@@ -11,6 +11,8 @@ export interface Pt {
 export interface Hand {
   id: number;
   pts: Pt[];
+  /** The same points before any smoothing, for those who steady them their own way. */
+  raw?: Pt[];
   label: 'Left' | 'Right';
   score: number;
   /** True while this hand is covered by the other one. Its position is a memory, not a reading. */

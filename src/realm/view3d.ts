@@ -6,8 +6,10 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { clamp, lerp, seeded } from '../engine/math';
 import { clock } from './glow';
+import { Gloves } from './gloves';
 import { meshOf, toon } from './rubble';
 import { prism } from './solid';
+import { EYE, VALLEY, type Walker } from './walker';
 
 const SUN = new T.Vector3(-0.55, 0.62, 0.56).normalize();
 const HAZE = '#c98aa8';
@@ -43,6 +45,18 @@ const FINAL = {
     }`,
 };
 
+const UP = new T.Vector3(0, 1, 0);
+/** Side of the square patch of grass, in metres. */
+const LAWN = 62;
+/** The trail that winds through the valley. */
+const onPath = (x: number, z: number) => Math.abs(x - Math.sin(z * 0.09) * 1.8) < 2.2 && Math.hypot(x, z + 14) < VALLEY.r + 4;
+
+/** Flat where the game is played, rolling hills beyond. */
+export const heightAt = (x: number, z: number) => {
+  const far = clamp((Math.hypot(x - VALLEY.x, z - VALLEY.z) - VALLEY.r - 6) / 60);
+  return far * far * (9 + 7 * Math.sin(x * 0.07) + 6 * Math.cos(z * 0.06 + x * 0.03));
+};
+
 export class View3d {
   readonly scene = new T.Scene();
   readonly camera = new T.PerspectiveCamera(56, 16 / 9, 0.1, 420);
@@ -54,14 +68,21 @@ export class View3d {
   private sun: T.DirectionalLight;
   private hemi: T.HemisphereLight;
   private grass!: T.InstancedMesh;
+  /** Where the grass grows around: it travels with the player. */
+  private lawn = { value: new T.Vector2() };
+  readonly gloves = new Gloves();
   private gust = { value: new T.Vector4(0, 0, 0, 9) };
   /** 2 is full quality, 0 is for slow machines. */
   quality = 2;
 
-  /** Where the camera rests, and what it looks at. */
-  home = new T.Vector3(0, 3.5, 6.5);
-  look = new T.Vector3(0, 3.6, -16);
-  private lean = new T.Vector2();
+  /** The same camera without shake. Everything is aimed through this one. */
+  private steady = this.camera.clone();
+  /** Extra tilt for things high above, in radians. */
+  gaze = 0;
+  private gazeNow = 0;
+  /** Level directions of the player: ahead, and to the right. */
+  readonly front = new T.Vector3(0, 0, -1);
+  readonly right = new T.Vector3(1, 0, 0);
   private trauma = 0;
   private kick = 0;
   private kickSpeed = 0;
@@ -96,7 +117,7 @@ export class View3d {
     c.near = 10;
     c.far = 120;
     this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.05;
+    this.sun.shadow.normalBias = 0.12;
     this.scene.add(this.hemi, this.sun, this.sun.target);
 
     this.sky = this.makeSky();
@@ -106,6 +127,10 @@ export class View3d {
     const target = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    const hands = new RenderPass(this.gloves.scene, this.gloves.camera);
+    hands.clear = false;
+    hands.clearDepth = true;
+    this.composer.addPass(hands);
     this.bloom = new UnrealBloomPass(new T.Vector2(2, 2), 0.34, 0.35, 0.95);
     this.composer.addPass(this.bloom);
     this.final = new ShaderPass(FINAL);
@@ -123,6 +148,7 @@ export class View3d {
     this.bloom.setSize((w * ratio) / 2, (h * ratio) / 2);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.gloves.resize(w / h);
   }
 
   lower() {
@@ -146,6 +172,7 @@ export class View3d {
   }
   /** Kicks the lens wide, like recoil. It springs back. */
   recoil(amount: number) {
+    if (amount > 0) this.gloves.punch(amount);
     this.kickSpeed += amount * (this.calm ? 0.3 : 1) * 60;
   }
   /** Draws the lens in while power gathers. */
@@ -170,13 +197,11 @@ export class View3d {
     this.gust.value.set(at.x, at.z, strength, 0);
   }
 
-  /** `aim` is where the hand is on screen. The eye leans a little toward it. */
-  update(dt: number, real: number, aim: { x: number; y: number } | null) {
+  /** Follows the walker. Nothing else turns the view, so a still hand keeps pointing at the same thing. */
+  update(dt: number, real: number, me: Walker) {
     clock.value += dt;
     this.gust.value.w += dt;
-    const k = 1 - Math.exp(-real * 3);
-    this.lean.x = lerp(this.lean.x, aim ? (clamp(aim.x) - 0.5) * 2 : 0, k);
-    this.lean.y = lerp(this.lean.y, aim ? (clamp(aim.y) - 0.5) * 2 : 0, k);
+    this.gazeNow = lerp(this.gazeNow, this.gaze, 1 - Math.exp(-real * 3));
     this.kickSpeed += (-this.kick * 190 - this.kickSpeed * 17) * Math.min(real, 0.04);
     this.kick += this.kickSpeed * Math.min(real, 0.04);
     this.squeeze *= Math.exp(-real * 7);
@@ -187,23 +212,25 @@ export class View3d {
 
     const cam = this.camera;
     const portrait = cam.aspect < 1;
-    cam.fov = clamp((portrait ? 74 : 56) + this.kick - this.squeeze * 7, 30, 105);
-    cam.position.copy(this.home);
-    cam.position.x += this.lean.x * 1.7;
-    cam.position.y -= this.lean.y * 0.5;
-    cam.position.z -= this.lunge;
-    cam.position.y += Math.sin(clock.value * 0.9) * 0.05;
-    cam.lookAt(this.look.x + this.lean.x * 2.6, this.look.y - this.lean.y * 0.9, this.look.z);
+    cam.fov = clamp((portrait ? 74 : 56) + this.kick - this.squeeze * 2.5, 30, 105);
+    this.front.set(Math.sin(me.yaw), 0, -Math.cos(me.yaw));
+    this.right.set(Math.cos(me.yaw), 0, Math.sin(me.yaw));
+    const step = me.airborne || this.calm ? 0 : Math.min(1, me.speed / 7);
+    cam.position.set(me.x, EYE + me.y + Math.abs(Math.sin(me.way * 0.62)) * 0.13 * step, me.z).addScaledVector(this.front, this.lunge);
+    cam.rotation.set(me.pitch + this.gazeNow, -me.yaw, 0, 'YXZ');
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    this.steady.copy(cam);
     const q = this.trauma * this.trauma;
     if (q > 0.001) {
       const t = performance.now() / 1000;
       const n = (s: number) => Math.sin(t * 47 + s * 9) * 0.6 + Math.sin(t * 83 + s * 5) * 0.4;
-      cam.position.add(new T.Vector3(n(1), n(2), 0).multiplyScalar(q * 0.42));
+      cam.position.addScaledVector(this.right, n(1) * q * 0.42).addScaledVector(UP, n(2) * q * 0.42);
       cam.rotateZ(n(3) * q * 0.05);
       cam.rotateX(n(4) * q * 0.025);
+      cam.updateMatrixWorld();
     }
-    cam.updateProjectionMatrix();
-    cam.updateMatrixWorld();
+    this.surround();
 
     const u = this.final.uniforms;
     const f = this.flash;
@@ -238,18 +265,54 @@ export class View3d {
     (this.scene.fog as T.Fog).color.set(HAZE).multiplyScalar(dim).lerp(new T.Color('#0a0418'), this.night);
   }
 
+  /** Moves what must always be around the player: sky, grass and the light that casts shadows. */
+  private surround() {
+    const p = this.camera.position;
+    this.dome.position.set(p.x, 0, p.z);
+    this.lawn.value.set(p.x + this.front.x * 22, p.z + this.front.z * 22);
+    // In whole steps, or the edges of shadows would crawl.
+    const snap = (v: number) => Math.round(v / 2) * 2;
+    const at = this.sun.target.position.set(snap(p.x + this.front.x * 20), 0, snap(p.z + this.front.z * 20));
+    this.sun.position.copy(SUN).multiplyScalar(60).add(at);
+    if (!this.quality && this.shaded.distanceTo(at) > 9) {
+      this.shaded.copy(at);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+  private shaded = new T.Vector3();
+
   render() {
-    if (this.quality) this.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    if (this.quality) return this.composer.render();
+    const r = this.renderer;
+    r.render(this.scene, this.camera);
+    r.autoClear = false;
+    r.clearDepth();
+    r.render(this.gloves.scene, this.gloves.camera);
+    r.autoClear = true;
+  }
+
+  /** The eye, without shake. */
+  get eye() {
+    return this.steady.position;
+  }
+  /** A place seen from the player: so far to the right, so high above the ground, so far ahead. */
+  place(right: number, up: number, ahead: number) {
+    return new T.Vector3(this.eye.x, up, this.eye.z).addScaledVector(this.right, right).addScaledVector(this.front, ahead);
+  }
+  /** A direction seen from the player: right, up, and back toward them. */
+  way(right: number, up: number, back: number) {
+    return new T.Vector3(0, up, 0).addScaledVector(this.right, right).addScaledVector(this.front, -back);
   }
 
   dispose() {
+    this.gloves.dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }
 
   /* ------------------------------ Landscape ------------------------------ */
 
+  private dome!: T.Mesh;
   private makeSky() {
     const m = new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, fog: false, uniforms: { uT: clock, uNight: { value: 0 }, uDim: { value: 1 } },
@@ -287,13 +350,15 @@ export class View3d {
     });
     const s = new T.Mesh(new T.SphereGeometry(300, 40, 24), m);
     s.renderOrder = -1;
+    s.frustumCulled = false;
+    this.dome = s;
     this.scene.add(s);
     return m;
   }
 
   private makeLand() {
     const rnd = seeded(77);
-    const ground = new T.PlaneGeometry(260, 260, 90, 90).rotateX(-Math.PI / 2);
+    const ground = new T.PlaneGeometry(320, 320, 110, 110).rotateX(-Math.PI / 2);
     const p = ground.getAttribute('position') as T.BufferAttribute;
     const col = new Float32Array(p.count * 3);
     const c = new T.Color();
@@ -301,9 +366,8 @@ export class View3d {
       const x = p.getX(i);
       const z = p.getZ(i);
       // Flat where the game is played, rolling hills beyond.
-      const far = clamp((Math.hypot(x, z + 14) - 44) / 60);
-      p.setY(i, far * far * (9 + 7 * Math.sin(x * 0.07) + 6 * Math.cos(z * 0.06 + x * 0.03)) - 0.01);
-      const path = Math.abs(x - Math.sin(z * 0.09) * 1.8) < 2.2 && z > -60;
+      p.setY(i, heightAt(x, z) - 0.01);
+      const path = onPath(x, z);
       const patch = Math.sin(x * 0.31 + z * 0.17) + Math.sin(z * 0.43 - x * 0.21);
       c.set(path ? '#d8a07a' : patch > 0.5 ? '#c9923f' : patch < -0.7 ? '#7f9a4c' : '#a9a04a');
       c.multiplyScalar(0.92 + rnd() * 0.12);
@@ -318,15 +382,15 @@ export class View3d {
 
     // Distant peaks, and islands that hang in the air.
     const rock = toon({ vertexColors: true });
-    for (let i = 0; i < 15; i++) {
-      const a = -Math.PI * (0.08 + (i / 14) * 0.84);
-      const d = 118 + rnd() * 20;
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2;
+      const d = 134 + rnd() * 18;
       const h = 20 + rnd() * 34;
       const m = new T.Mesh(meshOf(prism(6, 13 + rnd() * 10, 1 + rnd() * 2, h, rnd() * 3), i % 2 ? '#8a5a8f' : '#a0648c'), rock);
-      m.position.set(Math.cos(a) * d, h / 2 - 2, Math.sin(a) * d);
+      m.position.set(Math.cos(a) * d, h / 2 - 2, Math.sin(a) * d + VALLEY.z);
       this.scene.add(m);
     }
-    for (const [x, y, z, s] of [[-34, 21, -66, 5], [30, 27, -84, 7], [-11, 33, -104, 6], [52, 17, -62, 4]]) {
+    for (const [x, y, z, s] of [[-34, 21, -66, 5], [30, 27, -84, 7], [-11, 33, -104, 6], [52, 17, -62, 4], [-58, 24, 8, 6], [40, 30, 44, 6], [-22, 22, 62, 5], [66, 26, -6, 5]]) {
       const isle = new T.Group();
       const top = new T.Mesh(meshOf(prism(8, s, s * 1.04, s * 0.25), '#b9a04c'), rock);
       const under = new T.Mesh(meshOf(prism(8, s * 0.12, s, s * 1.3), '#8c5f86'), rock);
@@ -347,15 +411,22 @@ export class View3d {
     mat.onBeforeCompile = (s) => {
       s.uniforms.uT = clock;
       s.uniforms.uGust = this.gust;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform vec4 uGust;').replace('#include <begin_vertex>', /* glsl */ `
+      s.uniforms.uLawn = this.lawn;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform vec4 uGust; uniform vec2 uLawn;').replace('#include <begin_vertex>', /* glsl */ `
         vec3 transformed = position;
+        // The same patch of grass repeats for ever; only the part around the player is drawn.
         vec3 root = instanceMatrix[3].xyz;
+        vec2 shift = floor((uLawn - root.xz) / ${LAWN.toFixed(1)} + 0.5) * ${LAWN.toFixed(1)};
+        root.xz += shift;
+        float grown = step(2.1, abs(root.x - sin(root.z * 0.09) * 1.8)) * step(length(root.xz - vec2(${VALLEY.x.toFixed(1)}, ${VALLEY.z.toFixed(1)})), ${(VALLEY.r + 9).toFixed(1)});
         float tip = position.y * position.y;
         vec2 wind = vec2(sin(uT * 1.7 + root.x * 0.4 + root.z * 0.3), cos(uT * 1.3 + root.z * 0.5)) * 0.16;
         vec2 away = root.xz - uGust.xy; float far = length(away) + 0.01;
         float wave = smoothstep(5.0, 0.0, abs(far - uGust.w * 26.0)) * exp(-uGust.w * 1.6) * uGust.z;
         wind += away / far * wave;
-        transformed.xz += wind * tip; transformed.y *= 1.0 - min(0.7, wave * 0.5) * tip;`);
+        transformed.xz += wind * tip; transformed.y *= 1.0 - min(0.7, wave * 0.5) * tip; transformed *= grown;`)
+        .replace('#include <project_vertex>', 'vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0); mvPosition.xz += shift; mvPosition = modelViewMatrix * mvPosition; gl_Position = projectionMatrix * mvPosition;')
+        .replace('#include <worldpos_vertex>', 'vec4 worldPosition = instanceMatrix * vec4(transformed, 1.0); worldPosition.xz += shift; worldPosition = modelMatrix * worldPosition;');
     };
     const rnd = seeded(5);
     const n = 7000;
@@ -364,12 +435,8 @@ export class View3d {
     const q = new T.Quaternion();
     const c = new T.Color();
     for (let i = 0; i < n; i++) {
-      let x = 0;
-      let z = 0;
-      do {
-        x = (rnd() - 0.5) * 70;
-        z = 5 - rnd() ** 1.4 * 62;
-      } while (Math.abs(x - Math.sin(z * 0.09) * 1.8) < 2.1);
+      const x = (rnd() - 0.5) * LAWN;
+      const z = (rnd() - 0.5) * LAWN;
       q.setFromAxisAngle(new T.Vector3(0, 1, 0), rnd() * 6);
       const s = 0.3 + rnd() * 0.5;
       m.compose(new T.Vector3(x, 0, z), q, new T.Vector3(1.3, s, 1));
@@ -383,11 +450,11 @@ export class View3d {
 
   /** A point on screen, 0 to 1, as a direction from the eye. */
   toward(p: { x: number; y: number }) {
-    return new T.Vector3(p.x * 2 - 1, 1 - p.y * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    return new T.Vector3(p.x * 2 - 1, 1 - p.y * 2, 0.5).unproject(this.steady).sub(this.eye).normalize();
   }
   /** A place in the world as a point on screen. `z` is negative behind the eye. */
   onScreen(p: T.Vector3) {
-    const q = p.clone().project(this.camera);
+    const q = p.clone().project(this.steady);
     return { x: (q.x + 1) / 2, y: (1 - q.y) / 2, seen: q.z < 1 && Math.abs(q.x) < 1.3 && Math.abs(q.y) < 1.3 };
   }
 }

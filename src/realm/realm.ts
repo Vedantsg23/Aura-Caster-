@@ -8,13 +8,16 @@ import { clamp, lerp, rand } from '../engine/math';
 import type { ComboStyle, Palette, VfxKind } from '../engine/types';
 import { Dondaru, Inkling, type Foe } from './foes';
 import { Flashes, hexShield, fade, discard } from './glow';
-import type { Dot } from './pinch';
+import type { Dot } from './aim';
+import type { GloveView } from './gloves';
+import { Lantern } from './lanterns';
 import { Quest, type QuestView, type StageId } from './quest';
-import { Rubble, type Block } from './rubble';
+import { Rubble, type Block, type House } from './rubble';
 import { Sparks } from './sparks';
 import { makeSpell, type Spell } from './spells';
-import { View3d } from './view3d';
+import { heightAt, View3d } from './view3d';
 import { cottage, gate, pile, tower, tree, wall } from './village';
+import { REST, VALLEY, Walker, type Steps } from './walker';
 
 export interface Cast {
   id: string;
@@ -44,8 +47,22 @@ export interface Strike {
   quiet?: boolean;
 }
 
-/** How far above the hand the sight sits, as a share of the screen. */
-export const SIGHT = 0.2;
+/** Everything the player does with their body on one frame. */
+export interface Pose {
+  /** Middle of the leading palm on screen, and where it aims, both 0 to 1. Null when no hand is seen. */
+  hand: Dot | null;
+  sight: Dot | null;
+  steps: Steps;
+  gloves: GloveView[];
+}
+/** An arrow at the rim of the screen, or a tag above something in sight. */
+export interface Guide extends Dot {
+  side: -1 | 0 | 1;
+  color: string;
+  /** Metres away. */
+  far: number;
+}
+
 
 export class Realm {
   readonly view: View3d;
@@ -59,7 +76,13 @@ export class Realm {
   private timers: { left: number; run: () => void }[] = [];
 
   /** Where the hand is on screen, 0 to 1. */
-  aim: Dot = { x: 0.5, y: 0.5 };
+  aim: Dot = { x: 0.5, y: 0.6 };
+  /** Where on screen a technique will land: just above the fingers, so the hand never hides it. */
+  sight: Dot = { x: 0.5, y: 0.43 };
+  readonly me = new Walker();
+  private lanterns: Lantern[] = [];
+  /** Where the hand pointed while its sign was last seen for certain. */
+  private settled: { at: Dot; left: number } | null = null;
   private hand = new T.Vector3();
   /** While true, real time runs slowly so the player can place a cut. */
   drawing = false;
@@ -84,12 +107,13 @@ export class Realm {
     this.flashes = new Flashes(this.view.scene, this.view.camera);
     this.quest = new Quest(store);
     this.scenery('towers');
-    this.view.update(0, 0.016, null);
+    this.view.update(0, 0.016, this.me);
   }
 
   /* ------------------------------ Stages ------------------------------ */
 
   start(stage: StageId) {
+    this.me.reset();
     this.quest.start(stage);
     this.scenery(stage);
     this.wave = 0;
@@ -98,13 +122,14 @@ export class Realm {
     }
   }
   menu() {
+    this.me.reset();
     this.quest.leave();
     this.scenery('towers');
   }
   /** Puts every stone back, for the playground. */
   rebuild() {
     this.scenery(this.quest.stage);
-    this.sparks.burst(new T.Vector3(0, 2, -16), { count: 80, color: ['#ffd9a0', '#ffffff', '#ff8ad0'], speed: 14, size: 0.6, life: 1, spread: 9, gravity: -2 });
+    this.sparks.burst(this.view.place(0, 2, 20), { count: 80, color: ['#ffd9a0', '#ffffff', '#ff8ad0'], speed: 14, size: 0.6, life: 1, spread: 9, gravity: -2 });
     this.audio.land('light', 0.8);
   }
 
@@ -112,6 +137,10 @@ export class Realm {
     this.spells.forEach((s) => s.end());
     this.foes.forEach((f) => f.leave());
     this.giant?.leave();
+    this.lanterns.forEach((l) => l.leave());
+    this.lanterns = [];
+    this.settled = null;
+    this.view.gaze = 0;
     if (this.shield) discard(this.shield.mesh);
     this.shield = null;
     this.giant = null;
@@ -151,6 +180,8 @@ export class Realm {
       wall(r, 7.5, -10.5, 6, -0.25);
       tower(r, -13, -27, { roof: 0, goal: false });
       tower(r, 13, -27, { roof: 2, goal: false });
+    } else if (stage === 'valley') {
+      this.valley();
     } else {
       tower(r, -9, -17, { roof: 0, goal: false });
       tower(r, 9.5, -18, { roof: 1, goal: false });
@@ -160,8 +191,19 @@ export class Realm {
       pile(r, -5.2, -9.5, 4);
       pile(r, 5.6, -9.5, 4);
       gate(r, 0, -11);
+      // More to find for those who walk.
+      tower(r, -30, -10, { roof: 1, courses: 5, goal: false });
+      tower(r, 31, -26, { roof: 0, courses: 6, storeys: 3, goal: false });
+      cottage(r, 24, 4, -1.9, 1);
+      cottage(r, -22, 14, 2.4, 0);
+      gate(r, 0, 20);
+      wall(r, -14, -42, 9, 0.4);
+      pile(r, 20, -44, 4);
+      pile(r, -26, -32, 4);
     }
     for (const [x, z, s] of [[-13.5, -13, 1.25], [-15, -21, 1.5], [14, -13, 1.3], [16, -22, 1.5], [-5.4, -26, 1.3], [6.4, -27, 1.4], [-11.5, -8, 1], [12, -8.5, 1]]) tree(r, x, z, s);
+    // Behind and beside the start, where only a walk leads.
+    for (const [x, z, s] of [[-9, 16, 1.3], [10, 18, 1.5], [21, -4, 1.4], [-24, -2, 1.5], [-20, -40, 1.4], [12, -48, 1.5], [30, 14, 1.4], [-34, 8, 1.3]]) tree(r, x, z, s);
     // Woods too far off to break.
     this.far ??= this.woods();
   }
@@ -169,19 +211,58 @@ export class Realm {
   private woods() {
     const g = new T.Group();
     const cone = new T.ConeGeometry(2.4, 6, 7).translate(0, 4, 0);
-    const m = new T.InstancedMesh(cone, new T.MeshLambertMaterial({ flatShading: true }), 90);
+    const n = 240;
+    const m = new T.InstancedMesh(cone, new T.MeshLambertMaterial({ flatShading: true }), n);
     const q = new T.Matrix4();
     const colors = ['#d9643f', '#c24a55', '#e09a3e', '#a84a68'];
-    for (let i = 0; i < 90; i++) {
-      const side = i % 2 ? 1 : -1;
-      const z = rand(-75, -6);
-      q.makeScale(rand(0.8, 1.6), rand(0.8, 1.7), rand(0.8, 1.6)).setPosition(i % 5 ? side * rand(21, 46) : rand(-40, 40), 0, i % 5 ? z : rand(-80, -44));
+    for (let i = 0; i < n; i++) {
+      // A ring of trees all the way around the valley.
+      const a = (i / n) * Math.PI * 2 + rand(-0.03, 0.03);
+      const d = VALLEY.r + 9 + rand(0, 1) ** 1.6 * 44;
+      const x = VALLEY.x + Math.cos(a) * d;
+      const z = VALLEY.z + Math.sin(a) * d;
+      q.makeScale(rand(0.8, 1.6), rand(0.8, 1.7), rand(0.8, 1.6)).setPosition(x, heightAt(x, z) - 0.4, z);
       m.setMatrixAt(i, q);
       m.setColorAt(i, new T.Color(colors[i % 4]));
     }
     g.add(m);
     this.view.scene.add(g);
     return g;
+  }
+
+  /** Lantern Valley: hamlets far apart, with a light in each. Some must be brought down before they can be reached. */
+  private valley() {
+    const r = this.rubble;
+    const light = (x: number, y: number, z: number, perch: Block | null = null) => this.lanterns.push(new Lantern(this, new T.Vector3(x, y, z), perch));
+    const top = (h: House) => [...h.blocks].reduce((a, b) => (b.mesh.position.y > a.mesh.position.y ? b : a));
+    gate(r, 0, -9);
+    light(0, 2.4, -17);
+    // The mill hamlet, to the left.
+    cottage(r, -22, -20, 0.6, 0);
+    cottage(r, -28, -13, 1.3, 2);
+    pile(r, -23.5, -13.5, 3);
+    light(-25.5, 2.2, -16.8);
+    // The watch, to the right, with its light on the roof.
+    const watch = tower(r, 25, -22, { roof: 1, courses: 5, storeys: 3, goal: false });
+    light(25, 14, -22, top(watch));
+    wall(r, 20, -17, 6, 0.7);
+    // The old gate row at the far end.
+    for (const [x, turn] of [[-6, 0.3], [0, 0], [6, -0.3]]) gate(r, x, -46, turn);
+    light(0, 2.4, -52);
+    // Twin towers in the woods on the left.
+    const twin = tower(r, -33, -40, { roof: 2, courses: 4, goal: false });
+    tower(r, -27, -45, { roof: 0, courses: 4, goal: false });
+    light(-33, 12, -40, top(twin));
+    // The market, guarded by inklings.
+    cottage(r, 32, -43, -0.7, 1);
+    pile(r, 27, -40, 4);
+    pile(r, 33, -37, 3);
+    light(29.5, 2.2, -43.5);
+    for (const x of [26, 30, 34]) this.foes.push(new Inkling(this, new T.Vector3(x, rand(4, 6), -39), new T.Vector3(x, 9, -44), false));
+    // And one behind the player, for those who look back.
+    cottage(r, 8, 21, 2.7, 0);
+    gate(r, 0, 26);
+    light(3.6, 2.2, 23.5);
   }
 
   get fighting() {
@@ -196,6 +277,7 @@ export class Realm {
   /** Starts a technique in the hand. It answers on this very frame, then grows until it is let go. */
   cast(c: Cast): Spell {
     for (const s of this.spells) s.release();
+    this.settled = null;
     const s = makeSpell(this, { ...c, boost: c.boost * (this.aura > 0 && c.power ? 1.4 : 1) });
     this.spells.push(s);
     s.update(0.0001);
@@ -207,7 +289,7 @@ export class Realm {
     const steps = 24;
     const pos: number[] = [];
     const idx: number[] = [];
-    const eye = this.view.camera.position;
+    const eye = this.view.eye;
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const nx = (-(b.y - a.y) / len) * width;
     const ny = ((b.x - a.x) / len) * width * this.view.camera.aspect;
@@ -239,7 +321,7 @@ export class Realm {
     if (!path || path.length < 2) return;
     const a = path[0];
     const b = path[path.length - 1];
-    const eye = this.view.camera.position;
+    const eye = this.view.eye;
     const m = this.ribbon(a, b, 0.007);
     this.view.scene.add(m);
     this.line = { mesh: m, age: 0 };
@@ -250,7 +332,7 @@ export class Realm {
   /** Cuts everything along the line, near and far. */
   cut(a: Dot, b: Dot): number {
     this.draw(null);
-    const eye = this.view.camera.position.clone();
+    const eye = this.view.eye.clone();
     const da = this.view.toward(a);
     const db = this.view.toward(b);
     const n = new T.Vector3().crossVectors(da, db).normalize();
@@ -292,7 +374,7 @@ export class Realm {
     const s = this.view.onScreen(p);
     if (!s.seen) return false;
     const aspect = this.view.camera.aspect;
-    const size = r / (p.distanceTo(this.view.camera.position) * 2 * Math.tan((this.view.camera.fov * Math.PI) / 360));
+    const size = r / (p.distanceTo(this.view.eye) * 2 * Math.tan((this.view.camera.fov * Math.PI) / 360));
     const [ax, bx, px] = [a.x * aspect, b.x * aspect, s.x * aspect];
     const [dx, dy] = [bx - ax, b.y - a.y];
     const l2 = dx * dx + dy * dy || 1;
@@ -336,22 +418,26 @@ export class Realm {
 
   /** Where the hand is in the world. `lift` raises it off the palm, as a share of the screen. */
   palm(depth = 3, lift = 0): T.Vector3 {
-    return this.view.toward({ x: this.aim.x, y: this.aim.y - lift }).multiplyScalar(depth).add(this.view.camera.position);
+    return this.view.toward({ x: this.aim.x, y: this.aim.y - lift }).multiplyScalar(depth).add(this.view.eye);
   }
-  /** Where on screen a technique will land: a little above the hand, so the hand never hides it. */
-  get sight(): Dot {
-    return { x: this.aim.x, y: Math.max(0.06, this.aim.y - SIGHT) };
+  /** Where a technique leaving the hand right now is meant to go. */
+  get mark(): Dot {
+    return this.settled?.at ?? this.sight;
+  }
+  /** Opening a sign moves the hand. What leaves it goes where it pointed before that. */
+  settle(at: Dot) {
+    this.settled = { at: { ...at }, left: 0.35 };
   }
   get handAt() {
     return this.hand;
   }
 
   /** What a point on screen, normally the sight, points at: a foe close to the line of sight first, then whatever is there. */
-  target(on: Dot = this.sight): { at: T.Vector3; foe: Foe | null } {
-    const eye = this.view.camera.position;
+  target(on: Dot = this.mark): { at: T.Vector3; foe: Foe | null } {
+    const eye = this.view.eye;
     const dir = this.view.toward(on);
     let best: Foe | null = null;
-    let least = 0.16;
+    let least = 0.1;
     for (const f of this.foes) {
       if (f.dead || f.hidden) continue;
       const to = f.pos.clone().sub(eye);
@@ -377,11 +463,11 @@ export class Realm {
       if (f.dead) continue;
       const share = hit.has(f.group) ? 0.3 : 1;
       hit.add(f.group);
-      const dir = s.dir?.clone() ?? f.pos.clone().sub(at).setY(0).normalize().lerp(new T.Vector3(0, 0.2, -1), 0.6).normalize();
+      const dir = s.dir?.clone() ?? f.pos.clone().sub(at).setY(0).normalize().lerp(this.view.way(0, 0.2, -1), 0.6).normalize();
       f.hit(Math.round(s.damage * share), f.pos.clone().lerp(at, 0.4), s.color, dir);
     }
     const moved = this.rubble.blast(at, s.radius, s.speed, s.dir);
-    const near = clamp(1.25 - at.distanceTo(this.view.camera.position) / 70, 0.4, 1);
+    const near = clamp(1.25 - at.distanceTo(this.view.eye) / 70, 0.4, 1);
     if (moved) this.scoreAt(8 * Math.min(moved, 20), this.view.onScreen(at), '');
     if (s.quiet) return;
     const w = s.weight;
@@ -479,8 +565,8 @@ export class Realm {
     this.freeze(0.08);
     this.view.shake(0.4);
     this.flashes.star(at, '#FFC83D', 3, 0.25);
-    this.flashes.ring(at, '#FFC83D', 3.5, 0.4, new T.Vector3(0, 0, 1));
-    this.sparks.burst(at, { count: 40, color: ['#FFC83D', '#ffffff'], speed: 16, size: 0.22, life: 0.5, dir: new T.Vector3(0, 0.2, -1), aim: 0.4 });
+    this.flashes.ring(at, '#FFC83D', 3.5, 0.4, this.view.way(0, 0, 1));
+    this.sparks.burst(at, { count: 40, color: ['#FFC83D', '#ffffff'], speed: 16, size: 0.22, life: 0.5, dir: this.view.way(0, 0.2, -1), aim: 0.4 });
     this.scored(80, at, 'RETURNED');
     if (this.shield) (this.shield.mesh.scale as T.Vector3).multiplyScalar(1.16);
   }
@@ -493,7 +579,7 @@ export class Realm {
     this.view.impact('split', 1.6);
     this.freeze(0.07);
     this.audio.ouch();
-    this.sparks.burst(at.clone().lerp(this.view.camera.position, 0.1), { count: 24, color: ['#ff3050', '#1b1030'], speed: 8, size: 0.2, life: 0.5, shape: 'chip' });
+    this.sparks.burst(at.clone().lerp(this.view.eye, 0.1), { count: 24, color: ['#ff3050', '#1b1030'], speed: 8, size: 0.2, life: 0.5, shape: 'chip' });
     if (this.quest.phase === 'lost') {
       this.slowmo(1.6, 0.2);
       this.later(0.5, () => this.tell({ type: 'end', won: false }));
@@ -502,12 +588,13 @@ export class Realm {
 
   /* ------------------------------ Frame ------------------------------ */
 
-  update(real: number, aim: Dot | null) {
+  update(real: number, pose: Pose) {
     const dtReal = Math.min(real, 0.05);
-    if (aim) {
-      const k = 1 - Math.exp(-dtReal * 26);
-      this.aim = { x: lerp(this.aim.x, aim.x, k), y: lerp(this.aim.y, aim.y, k) };
-    }
+    if (pose.hand) this.aim = pose.hand;
+    if (pose.sight) this.sight = { x: clamp(pose.sight.x, 0.02, 0.98), y: clamp(pose.sight.y, 0.02, 0.98) };
+    if (this.settled && (this.settled.left -= dtReal) <= 0) this.settled = null;
+    // The world must hold still under a line while it is drawn.
+    this.walk(dtReal, this.quest.phase === 'playing' && !this.drawing ? pose.steps : REST);
     let goal = 1;
     if (this.drawing) goal = 0.14;
     if (this.slow.left > 0) {
@@ -533,6 +620,8 @@ export class Realm {
 
     this.view.darkGoal = 0;
     this.view.nightGoal = 0;
+    // The eye moves first, so that everything else on this frame is aimed through it.
+    this.view.update(dt, dtReal, this.me);
     this.hand.copy(this.palm());
     for (const s of this.spells.slice()) s.update(dt);
     this.spells = this.spells.filter((s) => !s.dead);
@@ -541,13 +630,73 @@ export class Realm {
       for (const f of this.foes.slice()) if (!f.dead) f.update(dt);
       this.foes = this.foes.filter((f) => !f.dead);
       this.rubble.step(dt);
+      for (const l of this.lanterns.slice()) l.update(dt);
+      for (const l of this.lanterns) if (l.done) l.leave();
+      this.lanterns = this.lanterns.filter((l) => !l.done);
     }
     this.sparks.update(dt);
     this.flashes.update(dt);
-    if (this.aura > 0 && Math.random() < 0.5) this.sparks.burst(this.palm(2.4).add(new T.Vector3(rand(-1.6, 1.6), -1, 0)), { count: 2, color: ['#FFD600', '#fff7c0'], speed: 3, size: 0.12, life: 0.6, gravity: -9, dir: new T.Vector3(0, 1, 0), aim: 0.9 });
+    if (this.aura > 0 && Math.random() < 0.5) this.sparks.burst(this.palm(2.4).add(this.view.way(rand(-1.6, 1.6), -1, 0)), { count: 2, color: ['#FFD600', '#fff7c0'], speed: 3, size: 0.12, life: 0.6, gravity: -9, dir: new T.Vector3(0, 1, 0), aim: 0.9 });
     this.holdShield(dt);
     this.direct(dt);
-    this.view.update(dt, dtReal, this.aim);
+    const held = this.spells.find((s) => s.held);
+    this.view.gloves.update(real, pose.gloves, held?.color ?? (this.drawing ? '#7df6ff' : null), 1 - this.view.darkGoal);
+  }
+
+  private strides = 0;
+  private walk(dt: number, s: Steps) {
+    if (!dt) return;
+    this.me.update(dt, s, (x, z, dx, dz, far) => this.free(x, z, dx, dz, far));
+    if (Math.floor(this.me.way / 2.5) !== this.strides) {
+      this.strides = Math.floor(this.me.way / 2.5);
+      this.audio.step();
+    }
+  }
+  /** How far the player can go before something solid. Whatever has already come loose is shoved aside. */
+  private free(x: number, z: number, dx: number, dz: number, far: number): number {
+    const dir = new T.Vector3(dx, 0, dz);
+    const body = 1.2;
+    let left = Infinity;
+    // Three lines at two heights, as wide as the player.
+    for (let i = 0; i < 6; i++) {
+      const aside = ((i % 3) - 1) * 0.6;
+      const hit = this.rubble.ray(new T.Vector3(x + dz * aside, (i < 3 ? 0.9 : 2.8) + this.me.y, z + dx * aside), dir, far + body);
+      // Zero means something fell on the player. They may always walk out of it.
+      if (!hit || hit.distance < 0.02) continue;
+      const b = hit.block;
+      if (b && !b.house?.still) this.rubble.push(b, dir.clone().multiplyScalar(b.volume < 0.6 ? 5 : 7).add(new T.Vector3(dz * aside * 5, 1.2, dx * aside * 5)), b.volume < 0.6 ? 3 : 0);
+      else left = Math.min(left, hit.distance - body);
+    }
+    if (this.giant) {
+      const [gx, gz] = [this.giant.x - x, this.giant.z - z];
+      if (Math.hypot(gx, gz) < 4.8 && gx * dx + gz * dz > 0) return 0;
+    }
+    return left;
+  }
+  jump() {
+    if (this.quest.phase === 'playing' && !this.drawing) this.me.jump();
+  }
+
+  /** Points the way to goals out of sight, and to the nearest lantern in any case. */
+  guides(): Guide[] {
+    if (this.quest.phase !== 'playing') return [];
+    const eye = this.view.eye;
+    const level = (p: T.Vector3) => Math.hypot(p.x - eye.x, p.z - eye.z);
+    const list: { p: T.Vector3; color: string; tag?: boolean }[] = [];
+    for (const h of this.rubble.houses) if (h.goal && !h.down) list.push({ p: h.at.clone().setY(3), color: '#FFD600' });
+    if (this.giant && !this.giant.arriving) list.push({ p: new T.Vector3(this.giant.x, 4, this.giant.z), color: '#FF3B5C' });
+    const near = this.lanterns.filter((l) => !l.found).sort((a, b) => level(a.pos) - level(b.pos))[0];
+    if (near) list.push({ p: near.pos, color: '#FFB03C', tag: true });
+    for (const f of this.foes) if (!f.dead && (f instanceof Inkling || f.group === 'missile')) list.push({ p: f.pos, color: '#FF3B5C' });
+    return list.flatMap(({ p, color, tag }): Guide[] => {
+      const s = this.view.onScreen(p);
+      const inside = s.seen && s.x > 0.02 && s.x < 0.98;
+      const far = Math.round(level(p));
+      if (inside) return tag ? [{ x: s.x, y: clamp(s.y - 0.08, 0.12, 0.8), side: 0, color, far }] : [];
+      const to = p.clone().sub(eye);
+      const side = to.dot(this.view.right) < 0 ? -1 : 1;
+      return [{ x: side < 0 ? 0.03 : 0.97, y: 0.45, side, color, far }];
+    });
   }
 
   private holdShield(dt: number) {
@@ -559,7 +708,7 @@ export class Realm {
       this.shield = null;
       return;
     }
-    s.mesh.position.copy(this.view.camera.position).add(this.view.camera.getWorldDirection(new T.Vector3()).multiplyScalar(2.6));
+    s.mesh.position.copy(this.view.eye).add(this.view.camera.getWorldDirection(new T.Vector3()).multiplyScalar(2.6));
     s.mesh.quaternion.copy(this.view.camera.quaternion);
     s.mesh.scale.lerp(new T.Vector3(2.7, 2.1, 1), 1 - Math.exp(-dt * 12));
     fade(s.mesh, Math.min(1, s.left * 3) * 0.8);
@@ -584,7 +733,7 @@ export class Realm {
         const n = Math.min(left, 3 + this.wave++);
         for (let i = 0; i < n; i++) {
           const x = (i - (n - 1) / 2) * Math.min(4.4, 17 / n);
-          this.addFoe(new Inkling(this, new T.Vector3(x + rand(-1, 1), rand(3, 7.5), rand(-19, -10)), new T.Vector3(x * 3, 16, -45)));
+          this.addFoe(new Inkling(this, this.view.place(x + rand(-1, 1), rand(3, 7.5), rand(17, 26)), this.view.place(x * 3, 16, 51)));
         }
       }
     }

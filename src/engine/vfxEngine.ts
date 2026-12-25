@@ -22,7 +22,6 @@ export const DIAL_MAX = 800;
 export const PUPPET_SKIN = '#F1C7A5';
 
 const BARE = { skin: PUPPET_SKIN, shade: '#D99B78', cuff: '#EDEAE3' };
-const GLOVE: typeof BARE = { skin: '#4B3A8C', shade: '#2C1F5E', cuff: '#FFCF5A' };
 
 /** The middle one of a few sampled pixels, lifted a little because flat colour looks darker than a photo. */
 export function skinTone(seen: number[][]): string {
@@ -71,12 +70,12 @@ export interface Scene {
   dummy: { state: Dummy; x: number } | null;
   /** Draws synthetic hands as solid cartoon hands, for demo mode. */
   puppetHands: boolean;
-  /** Dresses those hands in the caster's gloves of the quest. */
-  gloves?: boolean;
   /** Demo mode's hero on a clear background, so effects can pass behind the exact outline. */
   figure: HTMLCanvasElement | null;
   /** Where the quest's next technique will land, 0 to 1. */
-  sight?: { x: number; y: number; color: string } | null;
+  sight?: { x: number; y: number; color: string; locked: boolean } | null;
+  /** Arrows and tags that lead to things out of sight. */
+  guides?: { x: number; y: number; side: -1 | 0 | 1; color: string; far: number }[];
 }
 
 interface Pulse extends V2 { color: string; size: number; t: number }
@@ -303,8 +302,9 @@ export class VfxEngine implements Stage {
     if (scene.dummy) this.drawDummy(ctx, scene.dummy);
     if (!this.clean && this.dimNow > 0.01) this.drawDim(ctx);
     this.drawBackLayer(ctx, scene);
+    if (scene.guides && !this.clean) this.drawGuides(ctx, scene.guides);
     if (scene.sight && !this.clean) this.drawSight(ctx, scene.sight);
-    if (scene.puppetHands) this.drawPuppets(ctx, scene.hands, scene.gloves ? GLOVE : BARE);
+    if (scene.puppetHands) this.drawPuppets(ctx, scene.hands);
     for (const x of this.effects) x.e.front(ctx, this);
     if (scene.battle) this.drawBattle(ctx, scene.battle);
     for (const e of scene.eyes) this.drawEyes(ctx, e);
@@ -444,9 +444,41 @@ export class VfxEngine implements Stage {
     b.stroke();
   }
 
-  /** Cartoon glove hands for demo mode: ink outline, flat fill, one shade. */
-  private drawSight(ctx: Ctx, s: { x: number; y: number; color: string }) {
-    const r = this.h * 0.03;
+  /** Arrows at both rims, stacked when there are several, and a tag above the lantern. */
+  private drawGuides(ctx: Ctx, guides: NonNullable<Scene['guides']>) {
+    const u = this.h * 0.02;
+    const stacked = { [-1]: 0, 0: 0, 1: 0 };
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${Math.max(12, u * 1.15)}px "Space Grotesk Variable", sans-serif`;
+    for (const g of guides.slice().sort((a, b) => a.far - b.far)) {
+      if (g.side && stacked[g.side] > 3) continue;
+      const x = g.x * this.w;
+      const y = g.y * this.h + (g.side ? stacked[g.side]++ * u * 3.4 : 0);
+      const [dx, dy] = g.side ? [g.side, 0] : [0, 1];
+      ctx.beginPath();
+      ctx.moveTo(x + dx * u, y + dy * u);
+      ctx.lineTo(x - dx * u * 0.6 - dy * u, y - dy * u * 0.6 - dx * u);
+      ctx.lineTo(x - dx * u * 0.6 + dy * u, y - dy * u * 0.6 + dx * u);
+      ctx.closePath();
+      ctx.strokeStyle = '#0A0A0C';
+      ctx.lineWidth = u * 0.45;
+      ctx.stroke();
+      ctx.fillStyle = g.color;
+      ctx.fill();
+      const [tx, ty] = g.side ? [x - g.side * u * 2.4, y] : [x, y - u * 1.7];
+      ctx.lineWidth = 4;
+      ctx.strokeText(`${g.far} m`, tx, ty);
+      ctx.fillText(`${g.far} m`, tx, ty);
+    }
+    ctx.restore();
+  }
+
+  /** Four arcs around the point of impact. They close in and turn when a foe is caught. */
+  private drawSight(ctx: Ctx, s: NonNullable<Scene['sight']>) {
+    const r = this.h * (s.locked ? 0.022 : 0.03);
     ctx.save();
     ctx.translate(s.x * this.w, s.y * this.h);
     ctx.lineCap = 'round';
@@ -455,7 +487,7 @@ export class VfxEngine implements Stage {
       ctx.lineWidth = width;
       ctx.beginPath();
       for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        const a = (i * Math.PI) / 2 + Math.PI / 4 + (s.locked ? this.time * 2.4 : 0);
         ctx.moveTo(Math.cos(a - 0.45) * r, Math.sin(a - 0.45) * r);
         ctx.arc(0, 0, r, a - 0.45, a + 0.45);
       }
@@ -466,7 +498,8 @@ export class VfxEngine implements Stage {
     ctx.restore();
   }
 
-  private drawPuppets(ctx: Ctx, hands: Hand[], dress: typeof BARE) {
+  /** Cartoon hands for demo mode: ink outline, flat fill, one shade. */
+  private drawPuppets(ctx: Ctx, hands: Hand[]) {
     for (const hand of hands) {
       const s = this.len(palmSize(hand));
       const P = hand.pts.map(this.px);
@@ -494,7 +527,7 @@ export class VfxEngine implements Stage {
         c.forEach((i, k) => ctx[k ? 'lineTo' : 'moveTo'](P[i].x, P[i].y));
       };
       const ink = '#0A0A0C';
-      const { skin, shade, cuff } = dress;
+      const { skin, shade, cuff } = BARE;
       wrist();
       ctx.strokeStyle = ink;
       ctx.lineWidth = s * 0.72;

@@ -19,6 +19,9 @@ import { Corners } from '../components/ui';
 import { COMBOS, POWERS } from '../data/presets';
 import { isMode, MODES } from '../data/modes';
 import { CastSession, type Mode } from '../engine/castSession';
+import { REST } from '../realm/walker';
+
+const WALK_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 
 export default function Studio() {
   const { mode } = useParams();
@@ -54,8 +57,10 @@ export default function Studio() {
           }}
           onPointerUp={() => session?.strokeEnd()}
           onPointerCancel={() => session?.strokeEnd()}
+          onPointerLeave={() => session?.setPointerIn(false)}
           onPointerMove={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
+            session?.setPointerIn(e.pointerType === 'mouse');
             session?.setPointer((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
           }}
         >
@@ -122,11 +127,29 @@ function Overlay({ session }: { session: CastSession }) {
 
   useEffect(() => {
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+    const held = new Set<string>();
+    /** Walking keys of the quest. Returns false for any other key. */
+    const walkKey = (k: string, on: boolean) => {
+      if (k === ' ') {
+        if (on && !held.has(k)) session.jump();
+      } else if (!WALK_KEYS.has(k)) return false;
+      if (on) held.add(k);
+      else held.delete(k);
+      const axis = (plus: string[], minus: string[]) => Number(plus.some((x) => held.has(x))) - Number(minus.some((x) => held.has(x)));
+      session.setKeys({ forward: axis(['w', 'arrowup'], ['s', 'arrowdown']), side: axis(['d'], ['a']), turn: axis(['e', 'arrowright'], ['q', 'arrowleft']), tilt: 0, run: held.has('shift') });
+      return true;
+    };
+    const letGo = () => {
+      held.clear();
+      session.setKeys(REST);
+    };
     const down = (e: KeyboardEvent) => {
       if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       const v = session.getView();
-      if (k === 'a' && !e.repeat) session.tapClash(0);
+      if (v.mode === 'quest' && v.quest?.phase === 'playing' && walkKey(k, true)) return e.preventDefault();
+      if (k === 'c' && !e.repeat && v.mode === 'quest') session.recentre();
+      else if (k === 'a' && !e.repeat) session.tapClash(0);
       else if (k === 'l' && !e.repeat) session.tapClash(1);
       else if (k === 's' && !e.repeat && !v.panel) session.capturePanel();
       else if (k === 'h' && !e.repeat) {
@@ -143,13 +166,16 @@ function Overlay({ session }: { session: CastSession }) {
       else if (/^[1-9]$/.test(k) && !e.repeat) session.trigger(POWERS[Number(k) - 1].id);
     };
     const up = (e: KeyboardEvent) => {
+      walkKey(e.key.toLowerCase(), false);
       if (e.key === ' ') session.stopCapture();
     };
     addEventListener('keydown', down);
     addEventListener('keyup', up);
+    addEventListener('blur', letGo);
     return () => {
       removeEventListener('keydown', down);
       removeEventListener('keyup', up);
+      removeEventListener('blur', letGo);
     };
   }, [session]);
 

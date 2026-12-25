@@ -117,6 +117,8 @@ const PATHS = {
   dummy: 'M12 9.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM5 12h14M9 12v6h6v-6M12 18v3.500M8.500 21.500h7',
   check: 'M5 13l4.500 4.500L19 7',
   scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16',
+  walk: 'M13 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12.5 8l-3 5 4 3v5.500M9.500 13L7 21M12.500 8l3 3.500h3M12.500 8L8 9.500 6.500 13',
+  centre: 'M12 3v5M12 16v5M3 12h5M16 12h5M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
 } as const;
 export type IconName = keyof typeof PATHS;
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {

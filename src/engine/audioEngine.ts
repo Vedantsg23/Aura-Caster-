@@ -589,6 +589,11 @@ export class AudioEngine {
       this.noise('bandpass', 400 + Math.random() * 1500, 240, 0.09, 0.3, at, 1.5, 0.002);
     }
   }
+  /** One footfall on grass. */
+  step() {
+    if (!this.ac) return;
+    this.noise('lowpass', 520, 160, 0.09, 0.1);
+  }
   thump(weight: number) {
     if (!this.ac) return;
     this.tone(105, 26, 0.55, 'sine', 1.1 * weight);
