@@ -79,17 +79,18 @@ abstract class Thrown extends Spell {
   protected wake(_dt: number) {}
 
   protected holdAt() {
-    return this.r.palm(3, 0.1);
+    return this.r.palm(3, 0.05);
   }
+  /** Small while it is held, so it never hides what the hand points at. */
   protected get size() {
-    return this.radius * lerp(0.45, 1, easeOutBack(this.t / 0.16)) * (1 + this.grow * 0.95);
+    return this.radius * (this.flying ? lerp(0.55, 1, clamp((this.t - 0.2) / 0.18)) : 0.55) * lerp(0.45, 1, easeOutBack(this.t / 0.16)) * (1 + this.grow * 0.95);
   }
   protected play(dt: number) {
     const { r } = this;
     if (!this.begun) {
       this.begun = true;
       r.audio.swell(this.flavour, this.full);
-      r.flashes.ring(this.holdAt(), this.c.palette.main, 1.4, 0.3, new T.Vector3(0, 0, 1), 0.3);
+      r.flashes.ring(this.holdAt(), this.c.palette.main, 1.4, 0.3, r.view.way(0, 0, 1), 0.3);
       r.view.recoil(-0.25);
     }
     if (!this.flying) {
@@ -99,7 +100,7 @@ abstract class Thrown extends Spell {
       r.view.darkGoal = Math.max(r.view.darkGoal, 0.35 + this.grow * 0.5);
       r.view.tighten(0.4 + this.grow * 0.9);
       if (dt > 0) r.sparks.gather(() => this.pos, this.colors(), 1.7 + this.grow * 2.2, 1 + this.grow * 3, 0.04 + this.grow * 0.04);
-      if (this.grow > 0.5) r.view.shake(0.1 + this.grow * 0.16);
+      if (this.grow > 0.5) r.view.shake(0.08 + this.grow * 0.1);
       if ((!this.held && this.t > this.least) || this.t > this.full + 0.15) this.go();
       return;
     }
@@ -130,7 +131,7 @@ abstract class Thrown extends Spell {
     r.audio.launch(this.flavour, 0.6 + this.grow * 0.6);
     r.view.recoil(0.55 + this.grow * 0.7);
     r.view.shake(0.25 + this.grow * 0.25);
-    r.view.impact('rush', 0.18 + this.grow * 0.35, r.aim);
+    r.view.impact('rush', 0.18 + this.grow * 0.35, r.mark);
     r.flashes.lamp(this.pos, this.c.palette.main, 40, 0.3);
     r.flashes.ring(this.pos, this.c.palette.main, 0.9 + this.grow * 0.9, 0.35, this.goal.clone().sub(this.pos).normalize());
     r.sparks.burst(this.pos, { count: 16 + this.grow * 26, color: this.colors(), speed: 9, size: 0.12, life: 0.4 });
@@ -175,17 +176,17 @@ class SpiralSphere extends Thrown {
     r.view.shake(0.4);
     for (const b of r.rubble.near(this.pos, 3.4 + this.grow * 1.5)) {
       const v = b.mesh.position.clone().sub(this.pos);
-      const spin = new T.Vector3(-v.y, v.x, 0).normalize().multiplyScalar(11).addScaledVector(v, -2.4);
-      r.rubble.push(b, spin.setZ(spin.z + 1.5), 8);
+      const spin = r.view.way(-v.y, v.dot(r.view.right), 0).normalize().multiplyScalar(11).addScaledVector(v, -2.4);
+      r.rubble.push(b, spin.addScaledVector(r.view.front, -1.5), 8);
     }
     for (let i = 0; i < 3; i++) {
       const a = rand(0, 6.28);
-      const at = this.pos.clone().add(new T.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar(this.size * 2));
-      r.sparks.burst(at, { count: 3, color: this.colors(), speed: 13, size: 0.26, life: 0.35, dir: new T.Vector3(-Math.sin(a), Math.cos(a), 0.2), aim: 0.95 });
+      const at = this.pos.clone().add(r.view.way(Math.cos(a), Math.sin(a), 0).multiplyScalar(this.size * 2));
+      r.sparks.burst(at, { count: 3, color: this.colors(), speed: 13, size: 0.26, life: 0.35, dir: r.view.way(-Math.sin(a), Math.cos(a), 0.2), aim: 0.95 });
     }
     if (k >= 1) {
       this.boom(this.pos, { radius: 4.3, speed: 19, weight: 1.05 });
-      r.flashes.ring(this.pos, this.c.palette.main, 6, 0.5, new T.Vector3(0.3, 0.2, 1).normalize());
+      r.flashes.ring(this.pos, this.c.palette.main, 6, 0.5, r.view.way(0.3, 0.2, 1).normalize());
       this.end();
     }
   }
@@ -220,8 +221,8 @@ class ErasingBall extends Thrown {
       const gap = 1.5 * (1 - k * k * k);
       const a = this.t * 9;
       const [ca, sa] = [Math.cos(a) * gap, Math.sin(a) * gap * 0.6];
-      this.red.position.copy(this.pos).add(new T.Vector3(ca, sa, 0));
-      this.blue.position.copy(this.pos).add(new T.Vector3(-ca, -sa, 0));
+      this.red.position.copy(this.pos).add(this.r.view.way(ca, sa, 0));
+      this.blue.position.copy(this.pos).add(this.r.view.way(-ca, -sa, 0));
       for (const o of [this.red, this.blue]) {
         o.scale.setScalar(size * 0.62);
         o.face(this.r.view.camera);
@@ -334,10 +335,10 @@ class SkyBall extends Thrown {
   private orb = this.add(new Orb('#3fb8ff', '#b8f4ff', '#ffffff', 0.6));
   /** The hands are up in the air for this one, so only their side to side counts. */
   protected aimed() {
-    return this.r.target({ x: this.r.aim.x, y: Math.max(0.4, this.r.sight.y) });
+    return this.r.target({ x: this.r.mark.x, y: Math.max(0.4, this.r.mark.y) });
   }
   protected holdAt() {
-    return new T.Vector3(0, 11.5, -13).add(this.r.view.toward(this.r.aim).setY(0).setZ(0).multiplyScalar(5));
+    return this.r.view.place((this.r.sight.x - 0.5) * 9, 11.5, 19.5);
   }
   protected shape(size: number) {
     this.orb.position.copy(this.pos);
@@ -346,14 +347,14 @@ class SkyBall extends Thrown {
     // Everything alive gives a little.
     for (let i = 0; i < 2; i++) {
       if (this.flying) break;
-      const from = new T.Vector3(rand(-18, 18), 0.2, rand(-30, -4));
+      const from = this.r.view.place(rand(-18, 18), 0.2, rand(10, 36));
       this.r.sparks.burst(from, { count: 1, color: ['#b8f4ff', '#ffffff', '#ffe98a'], speed: 11, size: 0.34, life: 0.9, gravity: -8, dir: this.pos.clone().sub(from).normalize(), aim: 0.97, drag: 0 });
     }
-    this.r.view.look.y = lerp(this.r.view.look.y, this.flying ? 3.6 : 5.4, 0.08);
+    this.r.view.gaze = this.flying ? 0 : 0.08;
   }
   protected land(at: T.Vector3) {
     const { r } = this;
-    r.view.look.y = 3.6;
+    r.view.gaze = 0;
     at.y = Math.max(0.6, at.y * 0.5);
     this.boom(at, { radius: 8.5, speed: 24, weight: 1.6, damage: 1.15 });
     r.view.impact('white', 0.5);
@@ -368,7 +369,7 @@ class SkyBall extends Thrown {
     this.end();
   }
   end() {
-    this.r.view.look.y = 3.6;
+    this.r.view.gaze = 0;
     super.end();
   }
 }
@@ -541,12 +542,12 @@ class Domain extends Spell {
       r.view.shake(0.7);
       r.flashes.shock(r.palm(3), this.c.palette.main, 60, 0.9);
       r.rubble.world.gravity = { x: 0, y: 0.5, z: 0 };
-      for (const b of r.rubble.near(new T.Vector3(0, 3, -17), 17)) if (Math.random() < 0.8) r.rubble.push(b, new T.Vector3(rand(-1, 1), rand(1, 3.4), rand(-1, 1)), 1.8);
+      for (const b of r.rubble.near(r.view.place(0, 3, 22), 17)) if (Math.random() < 0.8) r.rubble.push(b, new T.Vector3(rand(-1, 1), rand(1, 3.4), rand(-1, 1)), 1.8);
     }
     if (this.t < this.lasts) {
       r.view.nightGoal = 1;
-      for (const f of r.foesNear(new T.Vector3(0, 4, -17), 40)) f.frozen = Math.max(f.frozen, 0.2);
-      if (dt > 0) r.sparks.burst(new T.Vector3(rand(-16, 16), rand(0, 11), rand(-30, -6)), { count: 3, color: ['#c9a6ff', '#ffffff', '#7de3ff'], speed: 0.8, size: 0.24, life: 1.2, gravity: -0.5 });
+      for (const f of r.foesNear(r.view.place(0, 4, 22), 40)) f.frozen = Math.max(f.frozen, 0.2);
+      if (dt > 0) r.sparks.burst(r.view.place(rand(-16, 16), rand(0, 11), rand(12, 36)), { count: 3, color: ['#c9a6ff', '#ffffff', '#7de3ff'], speed: 0.8, size: 0.24, life: 1.2, gravity: -0.5 });
       return;
     }
     if (!this.struck) {
@@ -556,7 +557,7 @@ class Domain extends Spell {
       const { at } = r.target();
       r.audio.land('void', 1.5);
       r.strike(at, { radius: 8, speed: 11 * this.force, damage: this.hurt * 1.15, color: this.c.palette.main, weight: 1.4 });
-      for (const f of r.foesNear(new T.Vector3(0, 4, -17), 40)) f.frozen = 0;
+      for (const f of r.foesNear(r.view.place(0, 4, 22), 60)) f.frozen = 0;
       this.end();
     }
   }
@@ -713,7 +714,7 @@ class Lanterns extends Flock {
   }
   protected fan(i: number) {
     const a = (i / 8) * Math.PI * 2;
-    return new T.Vector3(Math.cos(a) * 1.2, 0.5 + Math.sin(a) * 0.9, -0.3);
+    return this.r.view.way(Math.cos(a) * 1.2, 0.5 + Math.sin(a) * 0.9, -0.3);
   }
   protected pose(x: Runner, i: number, dt: number) {
     x.o.rotation.set(0, this.t * 3 + i, Math.sin(this.t * 8 + i) * 0.4);
@@ -743,7 +744,7 @@ class Kites extends Flock {
       return g;
     }, 'wind');
   }
-  protected fan = (i: number) => [new T.Vector3(-1.5, 0.5, -0.4), new T.Vector3(1.5, 0.5, -0.4), new T.Vector3(0, 1.6, -0.5)][i];
+  protected fan = (i: number) => [this.r.view.way(-1.5, 0.5, -0.4), this.r.view.way(1.5, 0.5, -0.4), this.r.view.way(0, 1.6, -0.5)][i];
   protected pose(x: Runner, i: number) {
     x.o.lookAt(x.p.clone().add(x.v));
     x.o.rotateZ(Math.sin(this.t * 9 + i * 2) * 0.7);
@@ -751,7 +752,7 @@ class Kites extends Flock {
   }
   protected meet(x: Runner, i: number) {
     const { r } = this;
-    const n = [new T.Vector3(0.6, 0.8, 0), new T.Vector3(-0.6, 0.8, 0), new T.Vector3(0.08, 1, 0.1)][i].normalize();
+    const n = [r.view.way(0.6, 0.8, 0), r.view.way(-0.6, 0.8, 0), r.view.way(0.08, 1, 0.1)][i].normalize();
     planeCut(r, x.p, n, 3.6, this.c.palette.main);
     r.audio.slash(true);
     r.strike(x.p.clone(), { radius: 2.4, speed: 8, damage: (this.hurt * 1.2) / 3, color: this.c.palette.main, weight: 0.55, mark: false });
@@ -760,7 +761,7 @@ class Kites extends Flock {
 
 /** Cuts everything within reach of a point along a plane, with a flash of the blade. */
 function planeCut(r: Realm, p: T.Vector3, n: T.Vector3, reach: number, color: string) {
-  const side = new T.Vector3().crossVectors(n, new T.Vector3(0, 0, 1)).normalize();
+  const side = new T.Vector3().crossVectors(n, r.view.way(0, 0, 1)).normalize();
   r.slash(n, n.dot(p), side, (q, rad) => q.distanceTo(p) < reach + rad * 0.5, color);
   const far = reach * 1.7;
   const m = new T.Vector3().crossVectors(side, n);
@@ -876,11 +877,11 @@ class Aura extends Spell {
       r.view.recoil(1.5);
       r.view.shake(0.9);
       r.view.impact('white', 0.4);
-      const at = r.view.camera.position.clone().add(new T.Vector3(0, -2.4, -5));
+      const at = r.view.place(0, 1.1, 5);
       r.flashes.ring(at, this.c.palette.main, 26, 0.9);
       r.flashes.shock(at, this.c.palette.main, 14, 0.6);
       r.view.blow(at, 2);
-      r.rubble.blast(at, 9, 9, new T.Vector3(0, 0.2, -1));
+      r.rubble.blast(at, 9, 9, r.view.way(0, 0.2, -1));
       for (const f of r.foesNear(at, 10)) f.hit(20, f.pos, this.c.palette.main);
       r.say('POWER UP', 'EVERY HIT ×1.4', '#FFD600', 800);
     }
@@ -896,7 +897,7 @@ class Guard extends Spell {
     r.audio.clang();
     r.view.shake(0.3);
     r.view.recoil(-0.5);
-    r.flashes.ring(r.palm(3), this.c.palette.main, 4, 0.4, new T.Vector3(0, 0, 1));
+    r.flashes.ring(r.palm(3), this.c.palette.main, 4, 0.4, r.view.way(0, 0, 1));
     this.end();
   }
 }
@@ -935,6 +936,8 @@ class StretchPunch extends Spell {
   private fist: T.Group;
   private aim = this.r.target();
   private hit = false;
+  /** `o.off` turned the way the player faces. */
+  private off: T.Vector3;
   constructor(r: Realm, c: Cast, private o: { size: number; wait: number; off: T.Vector3; share: number; fire?: boolean; quick?: number; last?: boolean }) {
     super(r, c);
     const skin = toon({ color: SKIN, emissive: o.fire ? '#ff4a00' : '#000000', emissiveIntensity: o.fire ? 0.5 : 0 });
@@ -944,7 +947,8 @@ class StretchPunch extends Spell {
     this.arm.castShadow = true;
     for (const p of this.parts) p.visible = false;
     if (this.aim.foe) this.aim.at.copy(this.aim.foe.pos);
-    this.aim.at.add(o.off);
+    this.off = r.view.way(o.off.x, o.off.y, o.off.z);
+    this.aim.at.add(this.off);
   }
   protected play() {
     const { r, o } = this;
@@ -952,7 +956,7 @@ class StretchPunch extends Spell {
     if (t < 0) return;
     for (const p of this.parts) p.visible = true;
     const q = o.quick ?? 1;
-    const from = r.palm(3).add(new T.Vector3(0, -0.1, 0)).addScaledVector(o.off, 0.12);
+    const from = r.palm(3).add(new T.Vector3(0, -0.1, 0)).addScaledVector(this.off, 0.12);
     const [pull, out, stay, back] = [0.09 * q, 0.13 * q, 0.1 * q, 0.22 * q];
     let k: number;
     if (t < pull) k = -0.03 * Math.sin((t / pull) * Math.PI * 0.5);
@@ -1116,8 +1120,8 @@ class Flurry extends Spell {
     const p = (this.at.foe && !this.at.foe.dead ? this.at.foe.pos : this.at.at).clone();
     while (this.n < 7 && this.t > this.n * 0.085) {
       const a = this.n * 2.1 + 0.4;
-      const n = new T.Vector3(Math.cos(a), Math.abs(Math.sin(a)) + 0.25, rand(-0.2, 0.2)).normalize();
-      planeCut(r, p.clone().add(new T.Vector3(rand(-0.8, 0.8), rand(-0.8, 1), 0)), n, 4.2, this.n % 2 ? this.c.palette.accent : this.c.palette.main);
+      const n = r.view.way(Math.cos(a), Math.abs(Math.sin(a)) + 0.25, rand(-0.2, 0.2)).normalize();
+      planeCut(r, p.clone().add(r.view.way(rand(-0.8, 0.8), rand(-0.8, 1), 0)), n, 4.2, this.n % 2 ? this.c.palette.accent : this.c.palette.main);
       r.audio.slash(true);
       r.view.shake(0.4);
       r.view.impact('split', 0.9);
@@ -1269,7 +1273,7 @@ class GreatBall extends Spell {
     r.view.darkGoal = 0.8;
     r.sparks.burst(this.p, { count: 12, color: this.colors(), speed: 7, size: 0.5, life: 0.5, spread: size });
     if (far > 1.6) return;
-    if (this.blades) for (const n of [[0.1, 1, 0], [0.55, 0.8, 0], [-0.55, 0.8, 0.1]]) planeCut(r, this.p.clone().add(new T.Vector3(0, rand(-1, 1.4), 0)), new T.Vector3(...(n as [number, number, number])).normalize(), 7, this.c.palette.main);
+    if (this.blades) for (const n of [[0.1, 1, 0], [0.55, 0.8, 0], [-0.55, 0.8, 0.1]]) planeCut(r, this.p.clone().add(new T.Vector3(0, rand(-1, 1.4), 0)), r.view.way(...(n as [number, number, number])).normalize(), 7, this.c.palette.main);
     r.audio.land('light', 1.7);
     r.view.impact('white', 0.6);
     r.view.impact('grey', 1);

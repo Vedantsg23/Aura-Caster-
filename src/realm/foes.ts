@@ -39,6 +39,7 @@ abstract class Missile implements Foe {
   private t = 0;
   private from: T.Vector3;
   private back = false;
+  private last = new T.Vector3();
 
   constructor(protected realm: Realm, from: T.Vector3, readonly r: number, private seconds: number, private arc: number, private owner: Foe | null) {
     this.from = from.clone();
@@ -47,9 +48,11 @@ abstract class Missile implements Foe {
   }
   update(dt: number) {
     this.t += dt / this.seconds;
-    const eye = this.realm.view.camera.position;
-    const goal = this.back ? (this.owner?.pos ?? this.from) : eye.clone().add(new T.Vector3(0, -0.4, 0));
+    const eye = this.realm.view.eye;
     const k = clamp(this.t);
+    // It is thrown at where the player stands and steers for a while. A step aside at the end makes it miss.
+    if (k < 0.62) this.last.copy(eye).add(new T.Vector3(0, -0.4, 0));
+    const goal = this.back ? (this.owner?.pos ?? this.from) : this.last;
     this.pos.lerpVectors(this.from, goal, k);
     this.pos.y += Math.sin(k * Math.PI) * this.arc;
     this.body.position.copy(this.pos);
@@ -65,7 +68,9 @@ abstract class Missile implements Foe {
     } else if (this.realm.shielded && near < 5) this.reflect();
     else if (k >= 1) {
       this.leave();
-      this.realm.playerHit(this.pos);
+      if (near < 1.9) return this.realm.playerHit(this.pos);
+      this.shatter(new T.Vector3(0, 1, 0));
+      this.realm.scored(40, this.pos, 'DODGED');
     }
   }
   /** Sends it home. */
@@ -79,7 +84,7 @@ abstract class Missile implements Foe {
   }
   protected abstract trail(): void;
   protected abstract shatter(dir: T.Vector3): void;
-  hit(_: number, __: T.Vector3, ___: string, dir = new T.Vector3(0, 0.3, -1)) {
+  hit(_: number, __: T.Vector3, ___: string, dir = this.realm.view.way(0, 0.3, -1)) {
     if (this.dead) return;
     this.leave();
     this.shatter(dir);
@@ -139,7 +144,7 @@ export class Boulder extends Missile {
     this.realm.audio.crumble(6);
   }
   protected halve(n: T.Vector3, d: number) {
-    const b = this.piece(new T.Vector3(0, 0.1, 0.12));
+    const b = this.piece(this.realm.view.way(0, 0.1, 0.12));
     const parts = b && this.realm.rubble.split(b, n, d);
     if (parts?.above) this.realm.rubble.push(parts.above, n.clone().multiplyScalar(6), 5);
     if (parts?.below) this.realm.rubble.push(parts.below, n.clone().multiplyScalar(-6), 5);
@@ -205,13 +210,17 @@ export class Inkling implements Foe {
     this.born += dt;
     const k = 1 - Math.exp(-dt * 2.2);
     const goal = this.home.clone().add(new T.Vector3(Math.sin(this.t * 0.9) * 2.4, Math.sin(this.t * 1.7) * 0.7, Math.cos(this.t * 0.7) * 1.4));
+    // They keep up with a player who walks away, unless they guard a place.
+    const eye = this.realm.view.eye;
+    const off = new T.Vector3(eye.x - this.home.x, 0, eye.z - this.home.z);
+    if (this.counts && off.length() > 26) this.home.addScaledVector(off.normalize(), dt * 7);
     this.pos.lerp(goal, k);
     this.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.5 + 0.7 * Math.sin(this.t * 19))));
-    this.g.lookAt(this.realm.view.camera.position);
+    this.g.lookAt(this.realm.view.eye);
     this.shot -= dt;
     if (this.shot < 0.55 && this.shot > 0) this.windup = lerp(this.windup, 1, k * 3);
     else this.windup *= Math.exp(-dt * 9);
-    if (this.shot <= 0 && this.realm.fighting) {
+    if (this.shot <= 0 && this.realm.fighting && eye.distanceTo(this.pos) < 34) {
       this.shot = rand(5, 9);
       this.realm.addFoe(new InkBall(this.realm, this.pos, this));
       this.realm.audio.spit();
@@ -222,7 +231,7 @@ export class Inkling implements Foe {
     this.g.scale.set(s * (1 + this.windup * 0.15), s * (1 - this.windup * 0.12), s);
   }
 
-  hit(damage: number, at: T.Vector3, color: string, dir = new T.Vector3(0, 0.5, -1)) {
+  hit(damage: number, at: T.Vector3, color: string, dir = this.realm.view.way(0, 0.5, -1)) {
     if (this.dead) return;
     this.hp -= damage;
     this.flash = 1;
@@ -287,6 +296,7 @@ class Slab implements Foe {
     boss.realm.view.scene.add(this.g);
     this.rb = boss.realm.rubble.puppet(this.solid);
     this.y = 14 + index * 4;
+    this.g.rotation.order = 'YXZ';
   }
   private part(s: Solid, color: string, x: number, y: number, z: number, rz = 0) {
     const m = new T.Mesh(meshOf(s, color), plain);
@@ -349,9 +359,9 @@ class Slab implements Foe {
     this.flash = Math.max(0, this.flash - dt * 6);
     this.jolt.multiplyScalar(Math.exp(-dt * 7));
     const sway = this.boss.sway * (this.boss.rank(this) + 0.4);
-    this.pos.set(this.boss.x + Math.sin(sway) * 0.55 + this.jolt.x, this.y + this.boss.hop, this.boss.z + this.jolt.z + this.boss.leanZ * this.boss.rank(this) * 0.35);
+    this.boss.near(Math.sin(sway) * 0.55, this.y + this.boss.hop, this.boss.leanZ * this.boss.rank(this) * 0.35, this.pos).add(this.jolt);
     this.g.position.copy(this.pos);
-    this.g.rotation.set(this.boss.leanZ * 0.12, this.boss.turn * (0.3 + this.index * 0.12) + Math.sin(this.boss.t * 1.3 + this.index) * 0.06, -Math.sin(sway) * 0.05);
+    this.g.rotation.set(this.boss.leanZ * 0.12, this.boss.facing + this.boss.turn * (0.3 + this.index * 0.12) + Math.sin(this.boss.t * 1.3 + this.index) * 0.06, -Math.sin(sway) * 0.05);
     const s = Math.sin(this.squash * 9) * this.squash;
     this.g.scale.set(1 + s * 0.16, 1 - s * 0.3, 1 + s * 0.16);
     (this.body.material as T.MeshToonMaterial).emissiveIntensity = this.flash * 0.75;
@@ -359,7 +369,7 @@ class Slab implements Foe {
     this.rb.setNextKinematicRotation(this.g.quaternion);
   }
 
-  hit(damage: number, at: T.Vector3, color: string, dir = new T.Vector3(0, 0, -1)) {
+  hit(damage: number, at: T.Vector3, color: string, dir = this.boss.realm.view.way(0, 0, -1)) {
     if (this.dead || this.boss.arriving) return;
     // The head shrugs off most of it while there is a body to hold it up.
     const armoured = this.head && this.boss.slabs.length > 1;
@@ -396,6 +406,9 @@ export class Dondaru {
   hop = 0;
   turn = 0;
   leanZ = 0;
+  /** Which way he looks. 0 is along +z. He keeps turning toward the player. */
+  facing = 0;
+  private hopTo: { x: number; z: number } | null = null;
   arriving = true;
   lastCut: { n: T.Vector3; d: number } | null = null;
   private vy = 0;
@@ -425,9 +438,16 @@ export class Dondaru {
       g.add(head, grip);
       g.traverse((o) => (o.castShadow = true));
       g.position.set(s * 5, 20, this.z);
+      g.rotation.order = 'YXZ';
       realm.view.scene.add(g);
       this.mallets.push(g);
     }
+  }
+
+  /** A place beside him: to his left or right, above the ground, in front of him. */
+  near(side: number, y: number, ahead: number, out = new T.Vector3()) {
+    const [s, c] = [Math.sin(this.facing), Math.cos(this.facing)];
+    return out.set(this.x + side * c + ahead * s, y, this.z - side * s + ahead * c);
   }
 
   /** Place of a slab in the stack, counted from the ground. */
@@ -506,7 +526,7 @@ export class Dondaru {
     if (r.goal(600, at, s.head ? 'HEAD OFF' : 'KNOCKED OUT')) {
       for (const m of this.mallets) {
         const g = r.rubble.add(prism(10, 0.95, 0.95, 2), m.position, { stuff: 'wood', color: '#b9743c', loose: true });
-        if (g) r.rubble.push(g, new T.Vector3(rand(-5, 5), 6, 4), 6);
+        if (g) r.rubble.push(g, this.near(rand(-5, 5), 6, 4).sub(new T.Vector3(this.x, 0, this.z)), 6);
       }
       this.leave();
     }
@@ -524,6 +544,15 @@ export class Dondaru {
     const dazed = this.act === 'dazed';
     this.sway = Math.sin(this.t * (dazed ? 7 : 1.7) * speed) * (dazed ? 0.3 : 0.13);
     const k = 1 - Math.exp(-dt * 8);
+    const eye = this.realm.view.eye;
+    if (!dazed) {
+      const off = Math.atan2(eye.x - this.x, eye.z - this.z) - this.facing;
+      this.facing += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-dt * 2.4));
+    }
+    if (this.hopTo && this.hop > 0) {
+      this.x = lerp(this.x, this.hopTo.x, k);
+      this.z = lerp(this.z, this.hopTo.z, k);
+    }
 
     // He hops when he moves, all slabs clacking.
     if (this.hop > 0 || this.vy > 0) {
@@ -531,6 +560,7 @@ export class Dondaru {
       this.hop = Math.max(0, this.hop + this.vy * dt);
       if (this.hop === 0) {
         this.vy = 0;
+        this.hopTo = null;
         this.realm.audio.thump(this.act === 'slam' ? 1.3 : 0.5);
         this.slabs.forEach((s) => (s.squash = this.act === 'slam' ? 1.2 : 0.5));
         this.realm.view.shake(this.act === 'slam' ? 0.9 : 0.25);
@@ -546,17 +576,18 @@ export class Dondaru {
     const top = this.slabs.length * LAYER;
     this.mallets.forEach((m, i) => {
       const s = i ? 1 : -1;
-      const goal = new T.Vector3(this.x + s * 4.6, top * 0.55 + Math.sin(this.t * 2.2 + i * 2) * 0.35 + this.hop, this.z + 1.4);
+      const goal = this.near(s * 4.6, top * 0.55 + Math.sin(this.t * 2.2 + i * 2) * 0.35 + this.hop, 1.4);
       let tilt = s * -0.25;
-      if (this.act === 'raise' && i === 1) goal.set(this.x + 3, top + 3.4, this.z - 1);
+      if (this.act === 'raise' && i === 1) this.near(3, top + 3.4, -1, goal);
       if (this.act === 'throw' && i === 1) {
-        goal.set(this.x + 2.4, top * 0.6, this.z + 6);
+        this.near(2.4, top * 0.6, 6, goal);
         tilt = 0.2;
       }
-      if (this.act === 'crouch') goal.set(this.x + s * 4.2, top + 2.6, this.z + 1);
-      if (this.act === 'slam') goal.set(this.x + s * 4.4, 1, this.z + 3.5);
+      if (this.act === 'crouch') this.near(s * 4.2, top + 2.6, 1, goal);
+      if (this.act === 'slam') this.near(s * 4.4, 1, 3.5, goal);
       if (dazed) goal.y = 1.2;
       m.position.lerp(goal, 1 - Math.exp(-dt * (this.act === 'throw' || this.act === 'slam' ? 18 : 6)));
+      m.rotation.y = this.facing;
       m.rotation.z = lerp(m.rotation.z, tilt, k);
       m.rotation.x = lerp(m.rotation.x, this.act === 'throw' && i === 1 ? 1.3 : this.act === 'raise' && i === 1 ? -0.7 : 0, k);
     });
@@ -601,6 +632,17 @@ export class Dondaru {
       r.audio.launch('wind', 0.9);
       return;
     }
+    // Too far away to fight: he comes after the player, one great hop at a time.
+    const eye = r.view.eye;
+    const far = Math.hypot(eye.x - this.x, eye.z - this.z);
+    if (far > 25) {
+      const share = Math.min(13, far - 17) / far;
+      this.hopTo = { x: this.x + (eye.x - this.x) * share, z: this.z + (eye.z - this.z) * share };
+      this.act = 'rest';
+      this.vy = 13;
+      this.left = 1.3;
+      return;
+    }
     this.step++;
     // Always the same dance, so it can be learned. It gets longer as he loses height.
     const dance: Act[] = ['raise', 'raise', 'crouch', 'raise', 'call', 'crouch'];
@@ -615,7 +657,7 @@ export class Dondaru {
     } else {
       this.act = 'rest';
       this.left = 1.8;
-      for (const s of [-1, 1]) r.addFoe(new Inkling(r, new T.Vector3(s * rand(6, 9), rand(4, 6), -12), new T.Vector3(this.x, 9, this.z), false));
+      for (const s of [-1, 1]) r.addFoe(new Inkling(r, this.near(s * rand(6, 9), rand(4, 6), 2), new T.Vector3(this.x, 9, this.z), false));
       if (this.vy === 0) this.vy = 7;
     }
   }
@@ -631,7 +673,7 @@ export class Dondaru {
     this.rock?.removeFromParent();
     this.rock = null;
   }
-  /** A wave through the ground. Only a shield stops it, or a blow before he jumps. */
+  /** A wave through the ground. A shield stops it, a jump clears it, and a blow before he leaps prevents it. */
   private shockwave() {
     const r = this.realm;
     const at = new T.Vector3(this.x, 0.2, this.z);
@@ -639,8 +681,11 @@ export class Dondaru {
     r.view.blow(at, 2);
     r.rubble.blast(at, 9, 9);
     r.sparks.burst(at, { count: 40, color: ['#ffcf5a', '#d8b4a0'], speed: 16, size: 1.2, life: 0.9, shape: 'dust', spread: 2.5 });
-    r.later(0.75, () => {
-      if (r.fighting) r.playerHit(new T.Vector3(0, 1, 0), true);
+    const eye = r.view.eye;
+    r.later(0.3 + Math.hypot(eye.x - this.x, eye.z - this.z) * 0.0225, () => {
+      if (!r.fighting) return;
+      if (r.me.y > 0.35) return r.scored(120, r.palm(4), 'JUMPED');
+      r.playerHit(r.view.place(0, 1, 2), true);
     });
   }
   leave() {

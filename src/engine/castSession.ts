@@ -21,7 +21,9 @@ import { DIAL_MAX, VfxEngine, type EyeView, type Scene } from './vfxEngine';
 import type { Anchor, Effect } from './vfx/effect';
 import { KiCharge } from './vfx/anime';
 import type { DemoStage } from '../heroes/DemoStage';
-import { PinchReader, lineOf, type Dot } from '../realm/pinch';
+import { Glide, Lead, Lean, Reach, SIGHT, SteadyHands, type Dot } from '../realm/aim';
+import { PinchReader, lineOf } from '../realm/pinch';
+import { edgeTurn, REST, type Steps } from '../realm/walker';
 import type { QuestView, StageId } from '../realm/quest';
 import type { Realm, RealmEvent } from '../realm/realm';
 import type { Spell } from '../realm/spells';
@@ -93,6 +95,8 @@ export interface View {
   panel: Snapshot | null;
   scan: { active: boolean; level: number; best: number };
   quest: QuestView | null;
+  /** Leaning toward the camera walks forward in the quest. */
+  leanWalk: boolean;
   /** This browser cannot draw the 3D world. */
   noWorld: boolean;
 }
@@ -121,8 +125,8 @@ function storage() {
 }
 /** Holds are short in the quest: a spell should answer the hand at once. */
 const QUEST_HOLD = 190;
-/** How much further the glove travels than the hand in front of the camera. */
-const REACH = 1.35;
+/** Height of a glove's palm, as a share of the screen. */
+const GLOVE_SIZE = 0.115;
 const DUMMY_X = 0.83;
 /** Techniques that draw more of the caster's arm, so they need its colour. */
 const RUBBER: ReadonlySet<string> = new Set(['pistol', 'gatling', 'bazooka', 'redhawk']);
@@ -204,7 +208,7 @@ export class CastSession {
       seals: [noSeals(), noSeals()], charge: [0, 0],
       battle: { phase: 'ready', hp: [100, 100], energy: [60, 60], buff: [false, false], guard: [false, false], burn: [false, false], chill: [false, false], timer: 99, winner: null, balance: 0 },
       banner: null, pack: loadPack(), capture: { active: false, count: 0, target: SAMPLE_TARGET, hands: 0 },
-      offer: null, panel: null, scan: { active: false, level: 0, best: 0 }, quest: null, noWorld: false,
+      offer: null, panel: null, scan: { active: false, level: 0, best: 0 }, quest: null, noWorld: false, leanWalk: true,
     };
     // The world is a big download, so it starts while the player reads the first screen.
     if (mode === 'quest') import('../realm/realm').catch(() => {});
@@ -460,6 +464,9 @@ export class CastSession {
     this.dropSpell();
     this.stroke = null;
     this.pinch.reset();
+    this.aimGlide.reset();
+    this.steady.reset();
+    this.pointed = null;
     this.realm?.draw(null);
   }
   rematch() {
@@ -483,6 +490,7 @@ export class CastSession {
     if (status === 'live') {
       if (this.tracker.update(this.video, now)) {
         this.hands = this.tracker.hands;
+        if (mode === 'quest') this.steady.read(this.hands, now);
         this.faces = this.tracker.faces;
         this.record(now);
         this.measureRoom();
@@ -587,6 +595,8 @@ export class CastSession {
     }
     // Leave room to breathe after a cast and while the hand moves between signs.
     if (now - this.quietSince < 900 || this.live[0]) return null;
+    // In the quest a hand spends most of its time walking and aiming. Those who know a few signs are left alone.
+    if (this.view.mode === 'quest' && this.learned.size > 1) return null;
     const near = coachSign(this.handsOf(0), this.allowed);
     if (near) return { ...near, state: 'fix' };
     if (now - this.quietSince < 2500) return null;
@@ -1012,6 +1022,8 @@ export class CastSession {
     this.resetRound();
     this.audio.unlock();
     this.realm.start(stage);
+    this.lean.forget();
+    this.stick = { x: 0, y: 0 };
     this.patch({ score: 0, offer: null, quest: this.realm.questView() });
     if (this.view.track === 'off' || this.view.track === 'giant' || this.view.track === 'sakuga') this.setTrack(stage === 'giant' ? 'giant' : 'sakuga');
   }
@@ -1029,59 +1041,131 @@ export class CastSession {
     const r = this.realm;
     if (!r) return;
     const { w, h } = this.vfx;
-    const on = (d: Dot): Dot => {
-      const p = this.vfx.px(this.reach(d));
+    const screen = w / h;
+    const live = this.view.status === 'live';
+    r.view.resize(this.root.clientWidth, this.root.clientHeight);
+    const face = this.faces[0] ?? null;
+    if (live) {
+      this.reach.update(dt, face, this.video.videoWidth / this.video.videoHeight || 16 / 9, screen, this.pinching || !!this.spell);
+      this.lean.update(dt, face);
+    }
+
+    // Everything below is in shares of the screen.
+    const hands = live ? this.steady.show(now) : this.hands;
+    const spot = (d: Dot): Dot => {
+      if (live) return this.reach.onScreen(d, screen);
+      const p = this.vfx.px(d);
       return { x: p.x / w, y: p.y / h };
     };
-    const p = this.stageOn && !this.stroke ? this.pinch.update(this.hands, now) : null;
+    const ids = this.readers[0].charge.match?.handIds ?? [];
+    const pair = this.spell?.sign === 'river' || now < this.waveUntil ? hands.slice(0, 2) : hands.filter((q) => ids.includes(q.id));
+    if (pair.length === 1) this.lead.keep(pair[0].id);
+    const first = this.lead.pick(hands, now);
+    const both = pair.length > 1;
+    const leads = both ? pair : first ? [first] : [];
+    const middle = (hs: Hand[]) => {
+      const c = hs.map((x) => spot(palmCenter(x)));
+      return { x: c.reduce((n, q) => n + q.x, 0) / c.length, y: c.reduce((n, q) => n + q.y, 0) / c.length };
+    };
+    const at = leads.length ? this.aimGlide.follow(middle(leads), leads.map((x) => x.id).join('+'), dt) : null;
+    if (!at) this.aimGlide.reset();
+
+    // The gloves: joints on screen, all of one size however near the camera the hands are.
+    const usual = hands.length ? hands.reduce((n, x) => n + palmSize(x), 0) / hands.length : 0;
+    this.palmUsual = this.palmUsual && usual ? lerp(this.palmUsual, usual, 1 - Math.exp(-dt * 0.5)) : usual || this.palmUsual;
+    const drop = live ? SIGHT : 0;
+    this.worn = hands.map((x) => {
+      const size = palmSize(x);
+      const k = live ? (GLOVE_SIZE * clamp((size / this.palmUsual) ** 0.7, 0.75, 1.35)) / size : 1 / (this.vfx.unpx({ x: 0, y: h }).y - this.vfx.unpx({ x: 0, y: 0 }).y);
+      const mine = palmCenter(x);
+      // Two hands of one sign keep their distance to each other, in glove sizes.
+      const from = both && pair.includes(x) ? pair.map(palmCenter).reduce((p, q, _, l) => ({ x: p.x + q.x / l.length, y: p.y + q.y / l.length, z: 0 }), { x: 0, y: 0, z: 0 }) : mine;
+      const base = leads.includes(x) && at ? at : spot(from);
+      return { id: x.id, hand: x, joints: x.pts.map((p) => ({ x: base.x + ((p.x - from.x) * k) / screen, y: base.y + drop + (p.y - from.y) * k, z: p.z * k })) };
+    });
+    const tips = (id: number): Dot => {
+      const j = this.worn.find((g) => g.id === id)?.joints;
+      return j ? { x: ((j[4].x + j[8].x) / 2) * screen, y: (j[4].y + j[8].y) / 2 } : { x: 0, y: 0 };
+    };
+
+    // The line starts and ends at the fingertips the player sees.
+    const p = this.stageOn && !this.stroke ? this.pinch.update(hands, now, (x) => tips(x.id)) : null;
     this.pinching = !!this.stroke || !!p?.drawing;
-    const path = this.stroke ?? (p?.drawing ? p.path : null);
+    const glass = (d: Dot): Dot => ({ x: d.x / screen, y: d.y });
+    const path = this.stroke ? this.stroke.map(spot) : p?.drawing ? p.path.map(glass) : null;
     if (path && this.stageOn) {
       this.dropSpell();
-      const from = on(path[0]);
-      const to = on(path[path.length - 1]);
-      r.draw([from, to]);
+      r.draw([path[0], path[path.length - 1]]);
     } else if (r.drawing) r.draw(null);
-    if (p?.cut) this.cutAlong(p.cut);
+    if (p?.cut) this.cutAlong(glass(p.cut[0]), glass(p.cut[1]));
 
-    const ids = this.readers[0].charge.match?.handIds;
-    const mine = this.hands.filter((q) => ids?.includes(q.id));
-    const lead = this.spell?.sign === 'river' || now < this.waveUntil ? this.hands.slice(0, 2) : mine.length ? mine : this.hands.slice(0, 1);
-    const tip = this.pinching && path ? path[path.length - 1] : null;
-    const c = lead.map(palmCenter);
-    const aim = tip ?? (c.length ? { x: c.reduce((n, q) => n + q.x, 0) / c.length, y: c.reduce((n, q) => n + q.y, 0) / c.length } : null);
-    r.view.resize(this.root.clientWidth, this.root.clientHeight);
-    r.update(dt, aim && on(aim));
+    const pointer = spot(this.demo.pointer);
+    const sight = live ? at : hands.length ? pointer : null;
+    // Remember where the sign pointed while it was still whole.
+    const ch = this.readers[0].charge;
+    if (this.spell && sight && ch.sign === this.spell.sign && ch.clear) this.pointed = { at: sight, when: now };
+    // A held technique needs a steady view, so only an empty hand turns it.
+    const turn = sight && !this.pinching && !this.spell && (live || this.pointerIn) ? edgeTurn(sight) : { turn: 0, tilt: 0 };
+    const k = this.keys;
+    const lean = live && this.view.leanWalk ? this.lean : REST;
+    const steps: Steps = {
+      forward: clamp(k.forward + this.stick.y + lean.forward, -1, 1), side: clamp(k.side + lean.side, -1, 1),
+      turn: clamp(k.turn + turn.turn + this.stick.x * 0.8, -1, 1), tilt: turn.tilt, run: k.run,
+    };
+    r.update(dt, {
+      hand: at && { x: at.x, y: at.y + drop }, sight, steps,
+      gloves: this.stageOn ? this.worn.map((g) => ({ id: g.id, joints: g.joints, charge: ids.includes(g.id) ? (ch.fired ? 1 : ch.progress) : 0 })) : [],
+    });
     this.showTally();
     r.render();
   }
-  /** Small moves of a real hand reach the whole field, so nobody has to stretch. A mouse needs no help. */
-  private reach(d: Dot): Dot {
-    if (this.view.status !== 'live' || this.stroke) return d;
-    const c = this.vfx.unpx({ x: this.vfx.w / 2, y: this.vfx.h / 2 });
-    return { x: c.x + (d.x - c.x) * REACH, y: c.y + (d.y - c.y) * REACH };
+
+  private steady = new SteadyHands();
+  private lead = new Lead();
+  private reach = new Reach();
+  private lean = new Lean();
+  private aimGlide = new Glide();
+  private palmUsual = 0;
+  private pointed: { at: Dot; when: number } | null = null;
+  /** The gloves on this frame, joint by joint, 0 to 1 across the screen. */
+  private worn: { id: number; hand: Hand; joints: Hand['pts'] }[] = [];
+  private keys = { ...REST };
+  private stick = { x: 0, y: 0 };
+  private pointerIn = false;
+
+  /** Keyboard walking. */
+  setKeys(steps: Steps) {
+    this.keys = steps;
   }
-  /** The player's hands as gloves of one size, however near the camera they are. */
+  /** The walking stick on touch screens, -1 to 1 both ways. Up is forward, sideways turns. */
+  setStick(x: number, y: number) {
+    this.stick = { x, y };
+  }
+  jump() {
+    this.realm?.jump();
+  }
+  /** A mouse that has left the picture must not keep turning the view. */
+  setPointerIn(inside: boolean) {
+    this.pointerIn = inside;
+  }
+  /** Takes how the player sits right now as the new middle. */
+  recentre() {
+    this.reach.forget();
+    this.lean.forget();
+    this.audio.seal(1);
+  }
+  setLeanWalk(on: boolean) {
+    this.patch({ leanWalk: on });
+    this.lean.forget();
+  }
+
+  /** The gloves in picture units, for the rings drawn around charging hands. */
   private gloves(): Hand[] {
-    if (this.view.status !== 'live') return this.hands;
-    const middle = (hs: Hand[]) => {
-      const c = hs.map(palmCenter);
-      return { x: c.reduce((n, q) => n + q.x, 0) / c.length, y: c.reduce((n, q) => n + q.y, 0) / c.length };
-    };
-    const ids = this.readers[0].charge.match?.handIds ?? [];
-    const pair = ids.length > 1 ? this.hands.filter((h) => ids.includes(h.id)) : [];
-    return this.hands.map((h) => {
-      const k = Math.min(1, 0.1 / palmSize(h));
-      // While a line is drawn the fingertips lead, otherwise the palm does. Two hands of one sign stay together.
-      const from = this.pinching ? { x: (h.pts[4].x + h.pts[8].x) / 2, y: (h.pts[4].y + h.pts[8].y) / 2 } : middle(pair.includes(h) ? pair : [h]);
-      const to = this.reach(from);
-      return { ...h, pts: h.pts.map((p) => ({ x: to.x + (p.x - from.x) * k, y: to.y + (p.y - from.y) * k, z: p.z * k })) };
-    });
-  }
-  private cutAlong([a, b]: [Dot, Dot]) {
     const { w, h } = this.vfx;
-    const [p, q] = [this.vfx.px(this.reach(a)), this.vfx.px(this.reach(b))];
-    this.realm?.cut({ x: p.x / w, y: p.y / h }, { x: q.x / w, y: q.y / h });
+    return this.worn.map((g) => ({ ...g.hand, pts: g.joints.map((j) => ({ ...this.vfx.unpx({ x: j.x * w, y: j.y * h }), z: j.z })) }));
+  }
+  private cutAlong(a: Dot, b: Dot) {
+    this.realm?.cut(a, b);
     this.readers[0].charge.reset();
     navigator.vibrate?.(30);
   }
@@ -1109,6 +1193,9 @@ export class CastSession {
     else if (s.sign !== 'river' && !s.sign.startsWith('preview:') && this.readers[0].charge.sign !== s.sign) this.dropSpell();
   }
   private dropSpell() {
+    const p = this.pointed;
+    if (this.spell && p && this.view.status === 'live' && this.last - p.when < 400) this.realm?.settle(p.at);
+    this.pointed = null;
     this.spell?.spell.release();
     this.spell = null;
   }
@@ -1155,7 +1242,11 @@ export class CastSession {
     this.stroke = null;
     if (!s) return;
     const line = lineOf(s);
-    if (line) this.cutAlong(line);
+    const on = (d: Dot): Dot => {
+      const p = this.vfx.px(d);
+      return { x: p.x / this.vfx.w, y: p.y / this.vfx.h };
+    };
+    if (line) this.cutAlong(on(line[0]), on(line[1]));
     else if (this.view.status === 'demo') this.trigger(this.favourite);
   }
 
@@ -1180,7 +1271,7 @@ export class CastSession {
     const s = d.step;
     const size = quest ? 0.1 : 0.125;
     const px = clamp(d.pointer.x, view[0].x + 0.12, versus ? lerp(view[0].x, view[1].x, 0.44) : view[1].x - 0.12);
-    const py = s?.raise && !quest ? 0.15 : quest ? clamp(d.pointer.y + (this.stroke ? 0 : 0.2), 0.2, 0.95) : clamp(d.pointer.y, 0.36, 0.8);
+    const py = s?.raise && !quest ? 0.15 : quest ? clamp(d.pointer.y + (this.stroke ? 0.1 : 0.17), 0.17, 1) : clamp(d.pointer.y, 0.36, 0.8);
     const two = s?.hands === 2;
     const gap = ((s?.gap ?? 0) * size) / 2;
     const [a, b] = d.hands;
@@ -1282,7 +1373,8 @@ export class CastSession {
     return {
       hands: this.view.mode === 'quest' ? this.gloves() : this.hands,
       faces: this.faces,
-      charges: this.readers.flatMap(({ charge: ch }) =>
+      // The gloves of the quest light up by themselves, and a ring would hide what they aim at.
+      charges: this.view.mode === 'quest' ? [] : this.readers.flatMap(({ charge: ch }) =>
         ch.sign && !ch.fired && ch.match ? [{ handIds: ch.match.handIds, progress: ch.progress, color: this.powers.get(ch.sign)?.palette.main ?? '#fff' }] : [],
       ),
       eyes,
@@ -1299,11 +1391,20 @@ export class CastSession {
       dummy: !versus && this.view.dummy ? { state: this.moku, x: DUMMY_X } : null,
       rival: rivalOn ? { canvas: this.stage!.rivalCanvas, x: 0.81, hurt: this.rivalHurt } : null,
       skeleton: this.view.skeleton,
-      puppetHands: this.view.mode === 'quest' ? this.stageOn : this.view.status === 'demo',
-      gloves: this.view.mode === 'quest',
-      sight: this.stageOn && !this.pinching && this.hands.length ? { ...this.realm!.sight, color: this.spell ? this.spell.spell.color : '#FFFFFF' } : null,
+      puppetHands: this.view.mode !== 'quest' && this.view.status === 'demo',
+      sight: this.view.mode === 'quest' && this.stageOn && !this.pinching && this.hands.length ? this.sightNow() : null,
+      guides: this.view.mode === 'quest' ? (this.realm?.guides() ?? []) : [],
       figure: this.view.status === 'demo' && this.view.mode !== 'quest' && this.stage ? this.stage.figure : null,
     };
+  }
+
+  /** The sight closes in on a foe when a technique would hit it from here. */
+  private sightNow() {
+    const r = this.realm!;
+    const color = this.spell ? this.spell.spell.color : '#FFFFFF';
+    const { foe } = r.target(r.sight);
+    const s = foe ? r.view.onScreen(foe.pos) : null;
+    return s?.seen ? { x: s.x, y: s.y, color, locked: true } : { ...r.sight, color, locked: false };
   }
 
   private drawSource(c: CanvasRenderingContext2D, w: number, h: number) {

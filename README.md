@@ -26,7 +26,7 @@ The main page opens each mode in its own window.
 
 | Mode | What it does |
 | --- | --- |
-| **Giant Quest** | A 3D world to break with your hands: towers to topple, inklings to pop and a giant to knock down |
+| **Giant Quest** | A 3D world to walk through and break with your own hands: towers to topple, lanterns to find, inklings to pop and a giant to knock down |
 | **Free Cast** | Every sign and combo, Chant Boost and music. Bring out the dummy if you want a target |
 | **Training Hall** | Eleven short lessons that watch your hands and tell you what to change |
 | **Versus Arena** | Two players on one webcam, or you against the computer |
@@ -37,15 +37,28 @@ No camera? Every mode has a **demo mode**. Its drawn hands go through the same s
 
 ## Giant Quest
 
+<img src="docs/media/quest-roam.webp" alt="Walking through Lantern Valley with a gloved hand in view, past red gates and autumn trees, to a glowing lantern" width="100%">
+
 | Slice a tower | Fight the Stacked Giant |
 | :---: | :---: |
-| <img src="docs/media/quest-cut.webp" alt="A gloved hand draws two lines across a pair of towers. They slide apart, and a Rasengan blows up the third"> | <img src="docs/media/quest-giant.webp" alt="Dondaru the Stacked Giant takes a stretched punch, a Kamehameha and a row of fire pillars"> |
+| <img src="docs/media/quest-cut.webp" alt="A gloved hand draws two lines across a pair of towers. They slide apart while the hand charges a Rasengan"> | <img src="docs/media/quest-giant.webp" alt="Walking around Dondaru the Stacked Giant, dodging a boulder, then hitting him with a Rasengan and Night Stag"> |
 
+- **Your hands, in 3D.** A pair of gloves copies your real hands finger by finger. They glow as a sign charges and kick back when it fires.
+- **Aim.** The ring above your fingers goes where your hand goes, and the shot lands on the ring. Where you sit is measured from your face, so you can reach the whole screen without stretching. If you move your chair, press <kbd>C</kbd>.
+- **Walk.** Lean toward the camera to walk and back to step away. Point at the edge of the screen to turn. Or use the keys below. On a touch screen there is a stick.
 - **Slice.** Pinch your thumb and index finger, drag a line, let go. Time slows while you aim, and whatever is on the line comes apart exactly where you drew it.
 - **Cast.** All sixteen signs and every combo work here in 3D. A technique grows in your hand for as long as you hold the sign, and flies to the ring above your hand when you change it.
-- **Four stages.** Topple Yard, Inkling Raid, Dondaru the Stacked Giant, and a Playground where nothing fights back. Hit Dondaru while he winds up to stagger him, slice his boulders in the air, or send them back with Iron Guard.
+- **Five stages.** Topple Yard, Lantern Valley, Inkling Raid, Dondaru the Stacked Giant, and a Playground where nothing fights back. Hit Dondaru while he winds up to stagger him, slice his boulders in the air, step aside, or send them back with Iron Guard. In Lantern Valley you walk a wide valley looking for seven lanterns, and some sit on roofs you have to bring down.
 - **Stars.** Finish fast and with four hearts left for all three. Your best runs are kept in your browser.
 - **Without a camera.** Press, drag and let go to slice. Click to cast at the pointer.
+
+| Key | What it does |
+| --- | --- |
+| <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows | Walk |
+| <kbd>Q</kbd> <kbd>E</kbd> | Turn |
+| <kbd>Shift</kbd> | Run |
+| <kbd>Space</kbd> | Jump |
+| <kbd>C</kbd> | Centre the aim again |
 
 It needs a browser with WebGL 2. The world is a download of about 2 MB the first time, and it lowers its own detail on slower machines.
 
@@ -199,7 +212,7 @@ src/
 ├── components/landing/   Hero key visual, modes, signs, combos
 ├── components/studio/    HUD, dock, guide, lessons, Dojo, versus, manga modal
 ├── data/                 Techniques, combos, guide text, balance
-├── realm/                The 3D quest: world, physics, slicing, techniques, foes, rules
+├── realm/                The 3D quest: world, physics, slicing, aim, 3D hands, walking, foes, rules
 ├── engine/
 │   ├── handTracking.ts       Camera and MediaPipe
 │   ├── gestureClassifier.ts  Built-in signs, live tips and the k-NN trainer

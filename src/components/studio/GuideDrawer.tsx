@@ -61,7 +61,14 @@ export function GuideDrawer({ page, quest, onPage, onPractise, onClose }: Props)
               <li>Drag a line across what you want to cut.</li>
               <li>Open the pinch. Everything on the line comes apart.</li>
             </ol>
-            <p className="mt-3 text-[15px] leading-snug">For the signs below, the ring above your hand shows where they land. Hold a sign to make it bigger, change your hand to let it go.</p>
+            <p className="mt-3 text-[15px] leading-snug">For the signs below, the ring above your fingers shows where they land. It closes in when it has caught a target. Hold a sign to make it bigger, change your hand to let it go.</p>
+            <h3 className="display mt-4 text-2xl">Walk</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] leading-snug">
+              <li>Lean toward the camera to walk, lean back to step back. Or use W A S D, with Shift to run.</li>
+              <li>Point at the edge of the screen to turn. Q and E turn too.</li>
+              <li>Space jumps. A jump clears Dondaru's shockwave, and a step aside dodges what is thrown.</li>
+              <li>If the aim feels off after you move your chair, press C.</li>
+            </ul>
           </div>
         )}
         {!item && tab === 'signs' && (

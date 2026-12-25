@@ -5,11 +5,8 @@
 import { measure, palmCenter, palmSize } from '../engine/gestureClassifier';
 import { dist } from '../engine/math';
 import type { Hand } from '../engine/types';
+import type { Dot } from './aim';
 
-export interface Dot {
-  x: number;
-  y: number;
-}
 export interface PinchState {
   /** Thumb and index are together and a line is being drawn. */
   drawing: boolean;
@@ -25,7 +22,7 @@ export const MIN_CUT = 0.1;
 const LOST_MS = 160;
 
 /** Where the fingertips meet. */
-const tipOf = (h: Hand): Dot => ({ x: (h.pts[4].x + h.pts[8].x) / 2, y: (h.pts[4].y + h.pts[8].y) / 2 });
+export const tipOf = (h: Hand): Dot => ({ x: (h.pts[4].x + h.pts[8].x) / 2, y: (h.pts[4].y + h.pts[8].y) / 2 });
 
 export function pinches(h: Hand, limit = CLOSE): boolean {
   const m = measure(h);
@@ -40,19 +37,20 @@ export class PinchReader {
   private seen = 0;
   private path: Dot[] = [];
 
-  update(hands: Hand[], now: number): PinchState {
+  /** `where` says where a hand's fingertips are, in picture heights. By default that is the camera picture itself. */
+  update(hands: Hand[], now: number, where: (h: Hand) => Dot = tipOf): PinchState {
     if (this.id === null) {
       const h = hands.find((x) => pinches(x));
       if (!h) return { drawing: false, path: [], cut: null };
       this.id = h.id;
       this.since = this.seen = now;
-      this.path = [tipOf(h)];
+      this.path = [where(h)];
       return { drawing: false, path: this.path, cut: null };
     }
     const h = hands.find((x) => x.id === this.id);
     if (h && measure(h).indexPinch < OPEN) {
       this.seen = now;
-      const p = tipOf(h);
+      const p = where(h);
       const last = this.path[this.path.length - 1];
       if (Math.hypot(p.x - last.x, p.y - last.y) > 0.006) this.path.push(p);
       return { drawing: now - this.since > 50, path: this.path, cut: null };

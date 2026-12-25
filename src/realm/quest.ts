@@ -1,5 +1,5 @@
 /** The rules of a quest: stages, hearts, score and stars. No drawing, so the rules can be tested. */
-export type StageId = 'towers' | 'imps' | 'giant' | 'playground';
+export type StageId = 'towers' | 'valley' | 'imps' | 'giant' | 'playground';
 
 export interface StageInfo {
   id: StageId;
@@ -11,6 +11,7 @@ export interface StageInfo {
 }
 export const STAGES: StageInfo[] = [
   { id: 'towers', name: 'Topple Yard', goal: 'Bring down the three towers', tip: 'Pinch thumb and index, drag a line across a tower, let go', par: 45 },
+  { id: 'valley', name: 'Lantern Valley', goal: 'Walk the valley and find the 7 lost lanterns', tip: 'Follow the lantern marker. If a light sits on a roof, bring the roof down', par: 90 },
   { id: 'imps', name: 'Inkling Raid', goal: 'Send 18 inklings home', tip: 'Aim with your hand. Cut or guard against the ink they throw', par: 70 },
   { id: 'giant', name: 'Dondaru', goal: 'Knock the Stacked Giant down to his head', tip: 'Cut his boulders in the air. Hit him while he winds up to stagger him', par: 80 },
   { id: 'playground', name: 'Playground', goal: 'Break anything you like', tip: 'Nothing fights back here. Press R to put it all back', par: 0 },
@@ -18,6 +19,7 @@ export const STAGES: StageInfo[] = [
 export const HEARTS = 5;
 export const INKLINGS = 18;
 export const SEGMENTS = 5;
+export const LANTERNS = 7;
 
 export type QuestPhase = 'menu' | 'playing' | 'won' | 'lost';
 export type Records = Partial<Record<StageId, { stars: number; seconds: number; score: number }>>;
@@ -66,7 +68,7 @@ export class Quest {
     this.phase = 'playing';
     this.hearts = HEARTS;
     this.seconds = this.score = this.chain = this.done = this.stars = this.chainLeft = this.safe = 0;
-    this.total = { towers: 3, imps: INKLINGS, giant: SEGMENTS, playground: 0 }[stage];
+    this.total = { towers: 3, valley: LANTERNS, imps: INKLINGS, giant: SEGMENTS, playground: 0 }[stage];
   }
   leave() {
     this.phase = 'menu';

@@ -56,6 +56,11 @@ export class ChargeTracker {
     return null;
   }
 
+  /** The sign was really seen on this frame, not remembered from the one before. */
+  get clear() {
+    return !!this.sign && this.lastSeen === this.lastUpdate;
+  }
+
   /** True while the cast sign is still being held. */
   holding(id: string) {
     return this.sign === id;

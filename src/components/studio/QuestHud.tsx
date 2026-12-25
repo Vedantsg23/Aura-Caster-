@@ -1,5 +1,6 @@
 /** Everything the quest says over its 3D world: the stage picker, hearts, goal, giant and result. */
 import { motion } from 'framer-motion';
+import { useRef, useState } from 'react';
 import type { CastSession, View } from '../../engine/castSession';
 import { HEARTS, STAGES, type QuestView, type StageInfo } from '../../realm/quest';
 import { Magnetic } from '../ui';
@@ -14,7 +15,8 @@ export function QuestHud({ session, view }: { session: CastSession; view: View }
   if (q.phase === 'menu') return <Picker session={session} q={q} demo={view.status === 'demo'} />;
   return (
     <>
-      <Playing session={session} q={q} demo={view.status === 'demo'} />
+      <Playing session={session} q={q} view={view} />
+      {q.phase === 'playing' && <Stick session={session} />}
       {(q.phase === 'won' || q.phase === 'lost') && <Result session={session} q={q} />}
     </>
   );
@@ -38,10 +40,10 @@ function Picker({ session, q, demo }: { session: CastSession; q: QuestView; demo
       <h1 className="display mt-auto text-[clamp(1.9rem,7vw,5.5rem)] text-bone sm:pb-2">Pick a stage</h1>
       <p className="max-w-2xl text-[17px] leading-snug text-bone/90">
         {demo
-          ? 'Press, drag and let go to slice. Click to cast at the pointer, and use keys 1 to 9 or the dock to change technique.'
-          : 'Hold a sign and the technique grows in your hand. Change the sign and it flies where your hand points. Pinch thumb and index, drag a line and let go to slice.'}
+          ? 'Press, drag and let go to slice. Click to cast at the pointer, and use keys 1 to 9 or the dock to change technique. Walk with W A S D, or the stick on a touch screen.'
+          : 'Hold a sign and the technique grows in your hand. Change the sign and it flies to the ring above your fingers. Pinch thumb and index, drag a line and let go to slice. Lean toward the camera to walk, and point at the edge of the screen to turn.'}
       </p>
-      <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
         {STAGES.map((s, i) => (
           <motion.li key={s.id} initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.06 * i, type: 'spring', stiffness: 260, damping: 24 }}>
             <StageCard s={s} best={q.best[s.id]} onPick={() => session.startStage(s.id)} />
@@ -55,7 +57,7 @@ function Picker({ session, q, demo }: { session: CastSession; q: QuestView; demo
 function StageCard({ s, best, onPick }: { s: StageInfo; best: QuestView['best'][StageInfo['id']]; onPick: () => void }) {
   return (
     <button type="button" onClick={onPick} className="group flex h-full w-full flex-col gap-1.5 rounded-3xl bg-bone p-5 text-left text-ink transition-transform hover:-translate-y-1.5 focus-visible:-translate-y-1.5">
-      <span className="display text-[1.9rem] leading-none">{s.name}</span>
+      <span className="display text-[1.9rem] leading-none xl:text-[1.45rem] 2xl:text-[1.9rem]">{s.name}</span>
       <span className="text-[15px] font-medium leading-snug">{s.goal}</span>
       <span className="mt-auto flex min-h-7 items-end justify-between pt-3 text-sm font-semibold">
         {s.par === 0 ? <span>Free play</span> : best ? (
@@ -69,7 +71,40 @@ function StageCard({ s, best, onPick }: { s: StageInfo; best: QuestView['best'][
   );
 }
 
-function Playing({ session, q, demo }: { session: CastSession; q: QuestView; demo: boolean }) {
+/** A thumb stick for screens without a keyboard. Up and down walk, left and right turn. */
+function Stick({ session }: { session: CastSession }) {
+  const base = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState({ x: 0, y: 0 });
+  const move = (x: number, y: number) => {
+    const r = base.current!.getBoundingClientRect();
+    const dx = (x - r.left - r.width / 2) / (r.width / 2);
+    const dy = (y - r.top - r.height / 2) / (r.height / 2);
+    const l = Math.max(1, Math.hypot(dx, dy));
+    setAt({ x: dx / l, y: dy / l });
+    session.setStick(dx / l, -dy / l);
+  };
+  const rest = () => {
+    setAt({ x: 0, y: 0 });
+    session.setStick(0, 0);
+  };
+  return (
+    <div
+      ref={base} aria-label="Walk and turn" role="application"
+      className="absolute bottom-36 left-4 z-10 hidden h-28 w-28 [@media(max-height:480px)]:bottom-[7.25rem] [@media(max-height:480px)]:h-[4.5rem] [@media(max-height:480px)]:w-[4.5rem] touch-none place-items-center rounded-full border-2 border-white/50 bg-ink/40 pointer-coarse:grid"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        move(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && move(e.clientX, e.clientY)}
+      onPointerUp={rest} onPointerCancel={rest}
+    >
+      <span className="h-2/5 w-2/5 rounded-full bg-bone" style={{ transform: `translate(${at.x * 70}%, ${at.y * 70}%)` }} />
+    </div>
+  );
+}
+
+function Playing({ session, q, view }: { session: CastSession; q: QuestView; view: View }) {
+  const demo = view.status === 'demo';
   const s = STAGES.find((x) => x.id === q.stage)!;
   const free = q.stage === 'playground';
   return (
@@ -110,6 +145,7 @@ function Playing({ session, q, demo }: { session: CastSession; q: QuestView; dem
         {(q.seconds < 9 || free) && q.phase === 'playing' && (
           <motion.p initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mt-1 max-w-[17rem] rounded-2xl bg-ink/75 px-4 py-2 text-left text-[15px] leading-snug text-bone max-sm:hidden">
             {demo && q.stage === 'towers' ? 'Press on one side of a tower, drag across it, let go' : s.tip}
+            <span className="mt-1 block text-bone/75 pointer-coarse:hidden">{demo ? 'W A S D to walk, Q and E to turn, Space to jump' : 'Lean in or press W to walk, point at the edge to turn'}</span>
           </motion.p>
         )}
       </div>

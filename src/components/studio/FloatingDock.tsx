@@ -28,11 +28,14 @@ export function FloatingDock({ session, view, shifted, dojoOpen, guideOpen, musi
   const ults: Combo[] = [...COMBOS.filter((c) => !c.secret), ...view.pack.combos];
   const powers = view.filter === 'ALL' ? all : all.filter((p) => p.school === view.filter);
   const items: (Power | Combo)[] = view.filter === 'ULTIMATES' ? ults : powers;
+  /** In the quest the hands need the lower part of the screen, and with a camera nobody clicks a technique. */
+  const quest = view.mode === 'quest';
+  const slim = quest && view.status === 'live';
   const name = (id: string) => all.find((p) => p.id === id)?.short ?? '?';
 
   return (
     <div className={`pointer-events-none absolute bottom-3 left-3 z-10 flex flex-col items-center gap-2 transition-[right] duration-300 ${shifted ? 'right-3 lg:right-[408px]' : 'right-3'}`}>
-      {view.mode !== 'versus' && <SealStrip seals={view.seals[0]} pack={view.pack} />}
+      {view.mode !== 'versus' && <div className={quest ? 'self-start' : ''}><SealStrip seals={view.seals[0]} pack={view.pack} /></div>}
       <AnimatePresence>
         {hint && (
           <motion.div key={hint.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="glass hidden max-w-lg items-center gap-3 rounded-2xl px-4 py-2.5 text-sm text-bone md:flex">
@@ -49,9 +52,9 @@ export function FloatingDock({ session, view, shifted, dojoOpen, guideOpen, musi
         )}
       </AnimatePresence>
 
-      <div className="glass pointer-events-auto w-full max-w-4xl rounded-[22px] p-2">
-        <div className="mb-2 flex items-center gap-1">
-          <div className="no-scrollbar flex min-w-0 flex-1 overflow-x-auto" role="group" aria-label="School filter">
+      <div className={`glass pointer-events-auto rounded-[22px] p-2 ${slim ? 'self-end' : 'w-full max-w-4xl'}`}>
+        <div className={`flex items-center gap-1 ${slim ? '' : 'mb-2'}`}>
+          {!slim && <div className="no-scrollbar flex min-w-0 flex-1 overflow-x-auto" role="group" aria-label="School filter">
             {TABS.map((t) => {
               const on = view.filter === t;
               const color = t === 'ALL' || t === 'ULTIMATES' ? '#F4F2EE' : SCHOOLS[t].colors[t === 'VEIL' ? 1 : 0];
@@ -63,15 +66,17 @@ export function FloatingDock({ session, view, shifted, dojoOpen, guideOpen, musi
                 </button>
               );
             })}
-          </div>
+          </div>}
+          {slim && <Tool icon="walk" label="Lean to walk" on={view.leanWalk} onClick={() => session.setLeanWalk(!view.leanWalk)} title="Lean toward the camera to walk forward, back to step back" />}
+          {slim && <Tool icon="centre" label="Recentre" on={false} onClick={() => session.recentre()} title="Measure the aim again from how you sit now (C)" />}
           <Tool icon="mic" label="Chant" on={view.chant} onClick={() => session.toggleChant()} title="Chant Boost: say the technique's name for ×1.5" />
           <Tool icon="music" label="Music" on={musicOpen || view.track !== 'off'} onClick={onMusic} title="Music" />
-          <Tool icon="hand" label="Dojo" on={dojoOpen} onClick={onDojo} title="Sign Dojo" />
+          {!slim && <Tool icon="hand" label="Dojo" on={dojoOpen} onClick={onDojo} title="Sign Dojo" />}
           {(view.mode === 'solo' || view.mode === 'training') && <Tool icon="dummy" label="Dummy" on={view.dummy} onClick={() => session.toggleDummy()} title="Practice dummy" />}
           <Tool icon="book" label="Guide" on={guideOpen} onClick={onGuide} title="How to cast every sign and combo (H)" />
           {view.mode === 'gauge' && view.status === 'demo' && <Tool icon="scan" label="Scan" on={view.scan.active} onClick={() => session.startScan()} title="Scan aura level" />}
         </div>
-        <ul className="no-scrollbar flex gap-1.5 overflow-x-auto" onPointerLeave={() => setHint(null)}>
+        {!slim && <ul className="no-scrollbar flex gap-1.5 overflow-x-auto" onPointerLeave={() => setHint(null)}>
           <AnimatePresence initial={false} mode="popLayout">
             {items.map((p) => (
               <motion.li key={p.id} layout initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} className="shrink-0">
@@ -87,7 +92,7 @@ export function FloatingDock({ session, view, shifted, dojoOpen, guideOpen, musi
               </motion.li>
             ))}
           </AnimatePresence>
-        </ul>
+        </ul>}
       </div>
       {view.chantNote && <p role="status" className="glass rounded-xl px-3 py-1.5 text-sm text-bone">{view.chantNote}</p>}
     </div>
